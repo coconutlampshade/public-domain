@@ -428,6 +428,52 @@
             url: 'https://archive.org/search?query=',
             params: '&and%5B%5D=mediatype%3A%22image%22&and%5B%5D=licenseurl%3A%22http%3A%2F%2Fcreativecommons.org%2Fpublicdomain%2Fmark%2F1.0%2F%22',
             categories: ['photos', 'history', 'art']
+        }, {
+            name: 'Openverse',
+            preview: previewOpenverse,
+            url: 'https://openverse.org/search/image?license=pdm,cc0&q=',
+            categories: ['photos', 'art', 'history']
+        }, {
+            name: 'Wikimedia Commons',
+            preview: previewCommons,
+            url: 'https://commons.wikimedia.org/w/index.php?title=Special:MediaSearch&type=image&search=',
+            categories: ['photos', 'art', 'history', 'science']
+        }, {
+            name: 'SMK (National Gallery of Denmark)',
+            preview: previewSMK,
+            url: 'https://open.smk.dk/en/art?filters=public_domain%3Atrue&q=',
+            categories: ['art']
+        }, {
+            name: 'Minneapolis Institute of Art',
+            preview: previewMia,
+            url: 'https://collections.artsmia.org/search/',
+            categories: ['art']
+        }, {
+            name: 'NASA Image Library',
+            preview: previewNasa,
+            url: 'https://images.nasa.gov/search?media=image&q=',
+            categories: ['photos', 'science']
+        }, {
+            name: 'National Gallery of Art (Washington)',
+            url: 'https://www.nga.gov/artwork-search?keywords=',
+            categories: ['art']
+        }, {
+            name: 'Gallica (French National Library)',
+            url: 'https://gallica.bnf.fr/services/engine/search/sru?operation=searchRetrieve&version=1.2&query=%28gallica%20all%20%22',
+            params: '%22%29%20and%20%28dc.type%20all%20%22image%22%29',
+            categories: ['art', 'history']
+        }, {
+            name: 'Old Book Illustrations',
+            url: 'https://www.oldbookillustrations.com/?s=',
+            categories: ['art', 'history']
+        }, {
+            name: 'David Rumsey Map Collection',
+            url: 'https://www.davidrumsey.com/luna/servlet/view/search?q=',
+            categories: ['history']
+        }, {
+            name: 'US National Archives',
+            url: 'https://catalog.archives.gov/search?q=',
+            categories: ['photos', 'history']
         }];
 
         function clearSearch() {
@@ -498,6 +544,62 @@
             };
         }
 
+        async function previewOpenverse(term) {
+            const d = await fetchJson('https://api.openverse.org/v1/images/?license=pdm,cc0&page_size=' + PREVIEW_LIMIT + '&q=' + encodeURIComponent(term));
+            return {
+                total: d.result_count,
+                items: (d.results || []).filter(r => r.thumbnail).map(r => ({
+                    thumb: r.thumbnail, title: r.title, link: r.foreign_landing_url }))
+            };
+        }
+
+        async function previewCommons(term) {
+            // haswbstatement:P6216=Q19652 = files tagged "copyright status: public domain" in Commons' structured data
+            const search = term + ' filetype:bitmap haswbstatement:P6216=Q19652';
+            const d = await fetchJson('https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrnamespace=6&gsrlimit=' + PREVIEW_LIMIT + '&prop=imageinfo&iiprop=url&iiurlwidth=400&format=json&origin=*&gsrsearch=' + encodeURIComponent(search));
+            const pages = Object.values((d.query && d.query.pages) || {}).sort((a, b) => a.index - b.index);
+            return {
+                total: null,
+                items: pages.filter(p => p.imageinfo && p.imageinfo[0].thumburl).map(p => ({
+                    thumb: p.imageinfo[0].thumburl,
+                    title: p.title.replace(/^File:/, '').replace(/\.[a-z0-9]+$/i, ''),
+                    link: p.imageinfo[0].descriptionurl }))
+            };
+        }
+
+        async function previewSMK(term) {
+            const d = await fetchJson('https://api.smk.dk/api/v1/art/search/?filters=%5Bpublic_domain%3Atrue%5D&rows=' + PREVIEW_LIMIT + '&keys=' + encodeURIComponent(term));
+            return {
+                total: d.found,
+                items: (d.items || []).filter(a => a.has_image && a.image_thumbnail).map(a => ({
+                    thumb: a.image_thumbnail,
+                    title: (a.titles && a.titles[0] && a.titles[0].title) || a.object_number,
+                    link: 'https://open.smk.dk/en/artwork/image/' + encodeURIComponent(a.object_number) }))
+            };
+        }
+
+        async function previewMia(term) {
+            const d = await fetchJson('https://search.artsmia.org/' + encodeURIComponent(term) + '?size=' + PREVIEW_LIMIT + '&filters=rights_type:%22Public%20Domain%22');
+            const hits = (d.hits && d.hits.hits) || [];
+            return {
+                total: d.hits && d.hits.total && (typeof d.hits.total === 'object' ? d.hits.total.value : d.hits.total),
+                items: hits.map(h => h._source).filter(a => a.image === 'valid' && a.Cache_Location && a.Primary_RenditionNumber).map(a => ({
+                    thumb: 'https://img.artsmia.org/web_objects_cache/' + a.Cache_Location.replace(/\\/g, '/') + '/' + a.Primary_RenditionNumber.replace(/\.jpg$/i, '_800.jpg'),
+                    title: a.title, link: 'https://collections.artsmia.org/art/' + a.id }))
+            };
+        }
+
+        async function previewNasa(term) {
+            const d = await fetchJson('https://images-api.nasa.gov/search?media_type=image&page_size=' + PREVIEW_LIMIT + '&q=' + encodeURIComponent(term));
+            const c = d.collection || {};
+            return {
+                total: c.metadata && c.metadata.total_hits,
+                items: (c.items || []).filter(it => it.links && it.links[0] && it.data && it.data[0]).map(it => ({
+                    thumb: it.links[0].href, title: it.data[0].title,
+                    link: 'https://images.nasa.gov/details/' + encodeURIComponent(it.data[0].nasa_id) }))
+            };
+        }
+
         const escapeHtml = (str) => String(str == null ? '' : str)
             .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
@@ -552,7 +654,7 @@
                     if (typeof total === 'number') count.textContent = total.toLocaleString() + (total === 1 ? ' result' : ' results');
                     if (!items.length) {
                         body.className = 'preview-status';
-                        body.textContent = 'No matches here.';
+                        body.textContent = total > 0 ? 'Matches found, but none with a preview image.' : 'No matches here.';
                         return;
                     }
                     body.className = 'thumb-row';
