@@ -133,6 +133,108 @@
              letter-spacing: -0.01em;
          }
 
+        /* Live preview strips (sources with open APIs) */
+        .results-container {
+            position: relative;
+            left: 50%;
+            transform: translateX(-50%);
+            width: min(1100px, calc(100vw - 40px));
+            text-align: left;
+        }
+        .preview-section {
+            margin: 28px 0;
+        }
+        .preview-header {
+            display: flex;
+            align-items: baseline;
+            justify-content: space-between;
+            gap: 12px;
+            margin-bottom: 10px;
+        }
+        .preview-header h2 {
+            font-size: 1.15rem;
+            font-weight: 700;
+            margin: 0;
+            color: #1a1a1a;
+        }
+        .preview-header a {
+            color: #2196F3;
+            text-decoration: none;
+            font-weight: 600;
+            font-size: 0.95rem;
+            white-space: nowrap;
+        }
+        .preview-header a:hover { text-decoration: underline; }
+        .preview-count {
+            color: #888;
+            font-weight: 400;
+            font-size: 0.9rem;
+            margin-left: 8px;
+        }
+        .thumb-row {
+            display: flex;
+            gap: 10px;
+            overflow-x: auto;
+            padding-bottom: 8px;
+            scroll-snap-type: x proximity;
+            -webkit-overflow-scrolling: touch;
+        }
+        .thumb {
+            flex: 0 0 auto;
+            width: 170px;
+            scroll-snap-align: start;
+            text-decoration: none;
+            color: inherit;
+        }
+        .thumb img {
+            display: block;
+            width: 170px;
+            height: 170px;
+            object-fit: cover;
+            border-radius: 8px;
+            background: #f2f2f2;
+            border: 1px solid #eee;
+            transition: transform 0.15s ease, box-shadow 0.15s ease;
+        }
+        .thumb:hover img {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 20px rgba(0,0,0,0.15);
+        }
+        .thumb-caption {
+            font-size: 0.78rem;
+            color: #555;
+            line-height: 1.3;
+            margin-top: 6px;
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
+        }
+        .preview-status {
+            color: #888;
+            font-size: 0.9rem;
+            padding: 12px 0;
+        }
+        .preview-status a { color: #2196F3; }
+        .more-sources-label {
+            font-size: 1.15rem;
+            font-weight: 700;
+            margin: 36px 0 4px 0;
+        }
+        .more-sources-note {
+            color: #888;
+            font-size: 0.9rem;
+            margin: 0 0 8px 0;
+        }
+        @media (max-width: 768px) {
+            .thumb, .thumb img { width: 130px; }
+            .thumb img { height: 130px; }
+            .preview-header { flex-wrap: wrap; align-items: center; }
+            .preview-header h2 { font-size: 1.05rem; flex: 1 1 100%; }
+            .preview-header a { white-space: normal; font-size: 0.9rem; }
+            .preview-header a .long { display: none; }
+        }
+
         .archive-description {
             color: #666;
             font-size: 0.85em;
@@ -266,6 +368,7 @@
             categories: ['art']
         }, {
             name: 'Metropolitan Museum of Art',
+            preview: previewMet,
             url: 'https://www.metmuseum.org/art/collection/search?searchField=All&showOnly=openAccess&sortBy=relevance&q=',
             categories: ['art', 'history']
         }, {
@@ -280,6 +383,7 @@
             categories: ['art', 'history']
         }, {
             name: 'Digital Commonwealth',
+            preview: previewDigitalCommonwealth,
             url: 'https://www.digitalcommonwealth.org/search?f%5Breuse_allowed_ssi%5D%5B%5D=creative+commons&q=',
             categories: ['photos', 'history']
         }, {
@@ -298,11 +402,13 @@
             categories: ['art', 'history']
         }, {
             name: 'Cleveland Museum of Art',
+            preview: previewCleveland,
             url: 'https://www.clevelandart.org/art/collection/search?search=',
             params: '&cc0=1',
             categories: ['art']
         }, {
             name: 'Art Institute Chicago',
+            preview: previewArtic,
             url: 'https://www.artic.edu/collection?q=',
             params: '&is_public_domain=1',
             categories: ['art']
@@ -313,6 +419,7 @@
             categories: ['art']
         }, {
             name: 'Wellcome Collection',
+            preview: previewWellcome,
             url: 'https://wellcomecollection.org/search/works?query=',
             params: '&workType=k%2Cl&production.dates.to=1929&availabilities=online',
             categories: ['science', 'history']
@@ -328,6 +435,79 @@
             document.getElementById('results').innerHTML = '';
         }
 
+        // ---- Live previews: each returns { total, items: [{thumb, title, link}] } ----
+        const PREVIEW_LIMIT = 10;
+        const fetchJson = async (url) => {
+            const r = await fetch(url);
+            if (!r.ok) throw new Error('HTTP ' + r.status);
+            return r.json();
+        };
+
+        async function previewMet(term) {
+            const s = await fetchJson('https://collectionapi.metmuseum.org/public/collection/v1/search?hasImages=true&q=' + encodeURIComponent(term));
+            const ids = (s.objectIDs || []).slice(0, 18);
+            const objs = await Promise.all(ids.map(id =>
+                fetchJson('https://collectionapi.metmuseum.org/public/collection/v1/objects/' + id).catch(() => null)));
+            const items = objs
+                .filter(o => o && o.isPublicDomain && o.primaryImageSmall)
+                .slice(0, PREVIEW_LIMIT)
+                .map(o => ({ thumb: o.primaryImageSmall, title: o.title, link: o.objectURL }));
+            return { total: s.total || 0, items };
+        }
+
+        async function previewCleveland(term) {
+            const d = await fetchJson('https://openaccess-api.clevelandart.org/api/artworks/?cc0=1&has_image=1&limit=' + PREVIEW_LIMIT + '&q=' + encodeURIComponent(term));
+            return {
+                total: d.info && d.info.total,
+                items: d.data.filter(a => a.images && a.images.web).map(a => ({
+                    thumb: a.images.web.url, title: a.title, link: a.url }))
+            };
+        }
+
+        async function previewArtic(term) {
+            // ARTIC's search pads results with unrelated works scored near 0, so ask for extra and keep only real hits.
+            const d = await fetchJson('https://api.artic.edu/api/v1/artworks/search?fields=id,title,image_id,is_public_domain&limit=30&q=' + encodeURIComponent(term));
+            return {
+                total: null,
+                items: d.data
+                    .filter(a => a._score > 1 && a.is_public_domain && a.image_id)
+                    .slice(0, PREVIEW_LIMIT)
+                    .map(a => ({
+                        thumb: 'https://www.artic.edu/iiif/2/' + a.image_id + '/full/400,/0/default.jpg',
+                        title: a.title, link: 'https://www.artic.edu/artworks/' + a.id }))
+            };
+        }
+
+        async function previewWellcome(term) {
+            const d = await fetchJson('https://api.wellcomecollection.org/catalogue/v2/works?items.locations.locationType=iiif-image&workType=k,l&pageSize=' + PREVIEW_LIMIT + '&query=' + encodeURIComponent(term));
+            return {
+                total: d.totalResults,
+                items: d.results.filter(w => w.thumbnail && w.thumbnail.url).map(w => ({
+                    thumb: w.thumbnail.url, title: w.title, link: 'https://wellcomecollection.org/works/' + w.id }))
+            };
+        }
+
+        async function previewDigitalCommonwealth(term) {
+            const d = await fetchJson('https://www.digitalcommonwealth.org/search.json?f%5Breuse_allowed_ssi%5D%5B%5D=creative+commons&q=' + encodeURIComponent(term));
+            return {
+                total: d.meta && d.meta.pages && d.meta.pages.total_count,
+                items: d.data.filter(x => x.attributes && x.attributes.exemplary_image_ssi).slice(0, PREVIEW_LIMIT).map(x => ({
+                    thumb: 'https://iiif.digitalcommonwealth.org/iiif/2/' + x.attributes.exemplary_image_ssi + '/full/300,/0/default.jpg',
+                    title: x.attributes.title_info_primary_tsi,
+                    link: 'https://www.digitalcommonwealth.org/search/' + x.id }))
+            };
+        }
+
+        const escapeHtml = (str) => String(str == null ? '' : str)
+            .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+        function buildSearchUrl(db, searchTerm) {
+            const params = typeof db.params === 'function' ? db.params(searchTerm) : (db.params || '');
+            return db.url + encodeURIComponent(searchTerm) + params;
+        }
+
+        let searchSeq = 0;
+
         function performSearch() {
             const searchInput = document.getElementById('search-input');
             const searchTerm = searchInput.value.trim();
@@ -337,25 +517,61 @@
                 return;
             }
 
+            const seq = ++searchSeq;
             const resultsDiv = document.getElementById('results');
+            const withPreview = databases.filter(db => db.preview);
+            const linkOnly = databases.filter(db => !db.preview);
+
             resultsDiv.innerHTML = `
+                ${withPreview.map((db, i) => `
+                    <section class="preview-section" id="preview-${i}">
+                        <div class="preview-header">
+                            <h2>${escapeHtml(db.name)}<span class="preview-count" id="preview-count-${i}"></span></h2>
+                            <a href="${escapeHtml(buildSearchUrl(db, searchTerm))}" target="_blank" rel="noopener">See all<span class="long"> at ${escapeHtml(db.name)}</span> &rarr;</a>
+                        </div>
+                        <div class="preview-status" id="preview-body-${i}">Loading previews&hellip;</div>
+                    </section>
+                `).join('')}
+                <div class="more-sources-label">More sources</div>
+                <p class="more-sources-note">These collections don't offer previews. Click to search each one in a new tab.</p>
                 <div class="results-grid">
-                    ${databases.map(db => {
-                        const params = typeof db.params === 'function' ? db.params(searchTerm) : (db.params || '');
-                        const searchUrl = db.url + encodeURIComponent(searchTerm) + params;
-                        
-                        return `
-                            <div class="archive-card" onclick="window.open('${searchUrl}', '_blank')">
-                                <div class="archive-title">${db.name}</div>
-                            </div>
-                        `;
-                    }).join('')}
+                    ${linkOnly.map(db => `
+                        <div class="archive-card" onclick="window.open('${escapeHtml(buildSearchUrl(db, searchTerm))}', '_blank')">
+                            <div class="archive-title">${escapeHtml(db.name)}</div>
+                        </div>
+                    `).join('')}
                 </div>
             `;
+
+            withPreview.forEach((db, i) => {
+                const body = document.getElementById('preview-body-' + i);
+                const count = document.getElementById('preview-count-' + i);
+                const seeAll = buildSearchUrl(db, searchTerm);
+                db.preview(searchTerm).then(({ total, items }) => {
+                    if (seq !== searchSeq) return; // a newer search has started
+                    if (typeof total === 'number') count.textContent = total.toLocaleString() + (total === 1 ? ' result' : ' results');
+                    if (!items.length) {
+                        body.className = 'preview-status';
+                        body.textContent = 'No matches here.';
+                        return;
+                    }
+                    body.className = 'thumb-row';
+                    body.innerHTML = items.map(it => `
+                        <a class="thumb" href="${escapeHtml(it.link)}" target="_blank" rel="noopener" title="${escapeHtml(it.title)}">
+                            <img src="${escapeHtml(it.thumb)}" alt="${escapeHtml(it.title)}" loading="lazy">
+                            <div class="thumb-caption">${escapeHtml(it.title)}</div>
+                        </a>
+                    `).join('');
+                }).catch(() => {
+                    if (seq !== searchSeq) return;
+                    body.className = 'preview-status';
+                    body.innerHTML = `Couldn't load previews. <a href="${escapeHtml(seeAll)}" target="_blank" rel="noopener">Search there directly</a>.`;
+                });
+            });
         }
 
         // Add keyboard support for Enter key
-        document.getElementById('search-input').addEventListener('keypress', function(e) {
+        document.getElementById('search-input').addEventListener('keydown', function(e) {
             if (e.key === 'Enter') {
                 performSearch();
             }
@@ -491,10 +707,11 @@
         }
 
         // Close modal when clicking outside of it
-        document.getElementById('disclaimerModal').addEventListener('click', function(e) {
-            if (e.target === this) {
-                hideDisclaimer();
-            }
+        document.addEventListener('DOMContentLoaded', function() {
+            const modal = document.getElementById('disclaimerModal');
+            if (modal) modal.addEventListener('click', function(e) {
+                if (e.target === modal) hideDisclaimer();
+            });
         });
     </script>
 
