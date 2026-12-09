@@ -37,30 +37,6 @@ async function fetchJson(url, init = {}) {
 const stripTags = (s) => String(s || '').replace(/<[^>]*>/g, '').trim();
 const first = (v) => (Array.isArray(v) ? v[0] : v);
 
-// Openverse sign-in. The client id and secret live in Cloudflare as secrets named
-// OPENVERSE_CLIENT_ID and OPENVERSE_CLIENT_SECRET (never in this file). Tokens last about 12 hours.
-let openverseCache = null;
-let openverseAuthNote = 'not signed in: no secrets set';
-async function openverseToken(env) {
-    if (!env || !env.OPENVERSE_CLIENT_ID || !env.OPENVERSE_CLIENT_SECRET) { openverseAuthNote = 'not signed in: no secrets set'; return null; }
-    if (openverseCache && openverseCache.expires > Date.now()) return openverseCache.token;
-    try {
-        const body = new URLSearchParams({
-            grant_type: 'client_credentials', client_id: env.OPENVERSE_CLIENT_ID, client_secret: env.OPENVERSE_CLIENT_SECRET
-        });
-        const d = await fetchJson('https://api.openverse.org/v1/auth_tokens/token/', {
-            method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: body.toString()
-        });
-        if (!d.access_token) { openverseAuthNote = 'not signed in: no token in answer'; return null; }
-        openverseAuthNote = 'signed in';
-        openverseCache = { token: d.access_token, expires: Date.now() + Math.max(60, (d.expires_in || 3600) - 300) * 1000 };
-        return d.access_token;
-    } catch (e) {
-        openverseAuthNote = 'not signed in: token request failed (' + ((e && e.message) || e) + ')';
-        return null; // fall back to searching without a key
-    }
-}
-
 // ---------- collections ----------
 // Each preview(term, opts) returns { total, items: [{thumb, full, title, artist, date, link, via}] }.
 // opts.limit = how many pictures to return. opts.budget = 'full' when this collection runs on its
@@ -318,20 +294,9 @@ SELECT ?o (SAMPLE(?label) AS ?title) (SAMPLE(?rep) AS ?img) WHERE {
     },
     {
         id: 'openverse', name: 'Openverse', categories: ['photos', 'art', 'history'],
-        url: 'https://openverse.org/search/image?license=pdm,cc0&q=',
-        preview: async (term, { limit, env }) => {
-            // Openverse limits apps that aren't signed up, so use our key when Cloudflare has one.
-            const token = await openverseToken(env);
-            const d = await fetchJson('https://api.openverse.org/v1/images/?license=pdm,cc0&page_size=' + limit + '&q=' + encodeURIComponent(term),
-                token ? { headers: { Authorization: 'Bearer ' + token } } : {});
-            return {
-                total: d.result_count,
-                items: (d.results || []).filter(r => r.thumbnail).map(r => ({
-                    thumb: r.thumbnail, full: r.url || r.thumbnail, title: r.title, artist: r.creator,
-                    via: r.source, link: r.foreign_landing_url
-                }))
-            };
-        }
+        // Link only: Openverse refuses requests from Cloudflare (HTTP 429, even to sign in).
+        // Browsers can still search it directly: https://api.openverse.org/v1/images/?license=pdm,cc0&q=owl
+        url: 'https://openverse.org/search/image?license=pdm,cc0&q='
     },
     {
         id: 'commons', name: 'Wikimedia Commons', categories: ['photos', 'art', 'history', 'science'],
@@ -460,14 +425,11 @@ async function runSource(source, term, limit, budget, env) {
             title: it.title ? stripTags(it.title) : null, artist: it.artist || null, date: it.date || null,
             thumb: it.thumb, full: it.full || it.thumb, link: it.link || null, via: it.via || null
         }));
-        return { ...base, status: 'ok', total: typeof r.total === 'number' ? r.total : null, items, ...extra(source) };
+        return { ...base, status: 'ok', total: typeof r.total === 'number' ? r.total : null, items };
     } catch (e) {
-        return { ...base, status: 'error', error: String((e && e.message) || e), total: null, items: [], ...extra(source) };
+        return { ...base, status: 'error', error: String((e && e.message) || e), total: null, items: [] };
     }
 }
-
-// Extra details that help explain a collection's answer.
-const extra = (source) => (source.id === 'openverse' ? { auth: openverseAuthNote } : {});
 
 function clean(o) {
     for (const k of Object.keys(o)) if (o[k] === undefined || o[k] === '') o[k] = null;
