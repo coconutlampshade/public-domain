@@ -536,9 +536,11 @@
         .saved-btn #saved-count:empty { display: none; }
         .round-btn.small { width: 34px; height: 34px; box-shadow: none; font-size: 1.3rem; line-height: 1; }
 
+        button.suggestion-tag { border: none; font-family: inherit; }
+        .query-head + #grid-wrap { margin-top: 26px; }
         .surprise {
             background: transparent;
-            border: 1px dashed var(--faint);
+            border: 1px dashed var(--faint) !important;
             color: var(--muted);
         }
         .surprise:hover { border-style: solid; }
@@ -1637,6 +1639,8 @@
 
         function showSaved(fromHistory) {
             saved = loadSaved();
+            document.getElementById('search-input').value = '';
+            document.getElementById('search-bar').classList.remove('has-text');
             document.body.classList.add('has-results');
             state.savedMode = true;
             searchSeq++;
