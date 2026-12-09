@@ -525,6 +525,15 @@
             }
             .results-container { width: calc(100vw - 32px); }
             .query-head { margin-top: 28px; }
+            .source-chips {
+                flex-wrap: nowrap;
+                overflow-x: auto;
+                margin-right: -16px;
+                padding-right: 16px;
+                scrollbar-width: none;
+            }
+            .source-chips::-webkit-scrollbar { display: none; }
+            .source-chip { white-space: nowrap; }
             .preview-section { margin-top: 36px; }
             .preview-header { align-items: center; }
             .preview-header h2 { font-size: 1.1rem; }
