@@ -65,21 +65,8 @@ test('interleave mixes collections', () => {
     assert.deepEqual(interleave([[1, 2, 3], ['a'], [9, 8]]), [1, 'a', 9, 2, 8, 3]);
 });
 
-test('Openverse uses a sign-in token when the secrets are set', async () => {
-    const seen = [];
-    const old = globalThis.fetch;
-    globalThis.fetch = async (url, init = {}) => {
-        const u = typeof url === 'string' ? url : url.url;
-        seen.push({ u, auth: init.headers && init.headers.Authorization });
-        if (u.includes('/auth_tokens/token/')) return new Response(JSON.stringify({ access_token: 'tok', expires_in: 43200 }));
-        return new Response(JSON.stringify({ result_count: 1, results: [{ title: 'Owl', thumbnail: 'https://t', url: 'https://f', foreign_landing_url: 'https://l' }] }));
-    };
-    try {
-        const r = await worker.fetch(new Request('https://api.test/source/openverse?q=owl'),
-            { OPENVERSE_CLIENT_ID: 'id', OPENVERSE_CLIENT_SECRET: 'secret' }, ctx);
-        const body = await r.json();
-        assert.equal(body.status, 'ok');
-        assert.equal(body.auth, 'signed in');
-        assert.equal(seen.find(x => x.u.includes('/images/')).auth, 'Bearer tok');
-    } finally { globalThis.fetch = old; }
+test('Openverse is link-only', async () => {
+    const { body } = await call('/source/openverse?q=owl');
+    assert.equal(body.status, 'link-only');
+    assert.match(body.searchUrl, /openverse\.org.*owl/);
 });
