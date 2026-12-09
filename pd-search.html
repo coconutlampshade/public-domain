@@ -969,11 +969,13 @@
             categories: ['art', 'photos', 'history']
         }, {
             name: 'Smithsonian Open Access',
+            preview: previewSmithsonian,
             url: 'https://www.si.edu/search?edan_q=',
             params: '&edan_fq%5B0%5D=media_usage%3ACC0',
             categories: ['art', 'history', 'science']
         }, {
             name: 'Getty Museum Collection',
+            preview: previewGetty,
             url: 'https://www.getty.edu/art/collection/search?q=',
             params: '&open_content=true',
             categories: ['art', 'history']
@@ -988,11 +990,13 @@
             categories: ['art', 'history']
         }, {
             name: 'Library of Congress',
+            preview: previewLoc,
             url: 'https://www.loc.gov/pictures/search/?q=',
             params: '&st=gallery',
             categories: ['photos', 'history']
         }, {
             name: 'Rijksmuseum',
+            preview: previewRijks,
             url: 'https://www.rijksmuseum.nl/en/collection/search?query=',
             params: '&imgonly=True&material=paintings&technique=oil%20paint&p=1&ps=12&toppieces=True',
             categories: ['art', 'history']
@@ -1040,6 +1044,7 @@
             categories: ['science', 'history']
         }, {
             name: 'Internet Archive Images',
+            preview: previewInternetArchive,
             url: 'https://archive.org/search?query=',
             params: '&and%5B%5D=mediatype%3A%22image%22&and%5B%5D=licenseurl%3A%22http%3A%2F%2Fcreativecommons.org%2Fpublicdomain%2Fmark%2F1.0%2F%22',
             categories: ['photos', 'history', 'art']
@@ -1083,6 +1088,7 @@
             categories: ['art', 'history']
         }, {
             name: 'David Rumsey Map Collection',
+            preview: previewRumsey,
             url: 'https://www.davidrumsey.com/luna/servlet/view/search?q=',
             categories: ['history']
         }, {
@@ -1239,6 +1245,138 @@
                     date: it.data[0].date_created && it.data[0].date_created.slice(0, 4),
                     link: 'https://images.nasa.gov/details/' + encodeURIComponent(it.data[0].nasa_id) }))
             };
+        }
+
+        // Smithsonian Open Access API. DEMO_KEY works without sign-up but allows only a few searches per hour per visitor;
+        // a free personal key from api.data.gov raises that limit.
+        const SI_API_KEY = 'DEMO_KEY';
+        async function previewSmithsonian(term) {
+            const q = term + ' AND online_media_type:"Images" AND media_usage:"CC0"';
+            const d = await fetchJson('https://api.si.edu/openaccess/api/v1.0/search?rows=' + PREVIEW_LIMIT + '&api_key=' + SI_API_KEY + '&q=' + encodeURIComponent(q));
+            const rows = (d.response && d.response.rows) || [];
+            return {
+                total: d.response && d.response.rowCount,
+                items: rows.map(row => {
+                    const c = row.content || {}, dnr = c.descriptiveNonRepeating || {};
+                    const media = dnr.online_media && dnr.online_media.media && dnr.online_media.media.find(m => m.type === 'Images' && m.thumbnail);
+                    if (!media) return null;
+                    const names = (c.freetext && c.freetext.name) || [];
+                    const dates = (c.freetext && c.freetext.date) || [];
+                    return {
+                        thumb: media.thumbnail + '&max=400', full: media.thumbnail + '&max=1600',
+                        title: row.title, artist: names[0] && names[0].content, date: dates[0] && dates[0].content,
+                        via: dnr.data_source, link: dnr.record_link || dnr.guid || media.guid };
+                }).filter(Boolean)
+            };
+        }
+
+        async function previewLoc(term) {
+            const d = await fetchJson('https://www.loc.gov/pictures/search/?fo=json&c=' + PREVIEW_LIMIT * 2 + '&q=' + encodeURIComponent(term));
+            const fix = u => u && (u.startsWith('//') ? 'https:' + u : u);
+            return {
+                total: d.search && d.search.hits,
+                items: (d.results || []).filter(r => r.image && r.image.thumb && !/notdigitized|200x200px\.gif/i.test(r.image.thumb))
+                    .slice(0, PREVIEW_LIMIT).map(r => ({
+                        thumb: fix(r.image.thumb), full: fix(r.image.full || r.image.thumb),
+                        title: r.title, artist: r.creator, date: r.created_published_date,
+                        link: fix(r.links && r.links.item) }))
+            };
+        }
+
+        async function previewInternetArchive(term) {
+            const q = '(' + term + ') AND mediatype:image AND licenseurl:"http://creativecommons.org/publicdomain/mark/1.0/"';
+            const d = await fetchJson('https://archive.org/advancedsearch.php?fl%5B%5D=identifier&fl%5B%5D=title&fl%5B%5D=creator&fl%5B%5D=date&rows=' + PREVIEW_LIMIT + '&output=json&q=' + encodeURIComponent(q));
+            const docs = (d.response && d.response.docs) || [];
+            const first = v => Array.isArray(v) ? v[0] : v;
+            return {
+                total: d.response && d.response.numFound,
+                items: docs.map(x => ({
+                    thumb: 'https://archive.org/services/img/' + encodeURIComponent(x.identifier),
+                    full: 'https://archive.org/download/' + encodeURIComponent(x.identifier) + '/__ia_thumb.jpg',
+                    title: first(x.title) || x.identifier, artist: first(x.creator), date: x.date && String(first(x.date)).slice(0, 10),
+                    link: 'https://archive.org/details/' + encodeURIComponent(x.identifier) }))
+            };
+        }
+
+        async function previewRumsey(term) {
+            const d = await fetchJson('https://www.davidrumsey.com/luna/servlet/as/search?os=0&lc=RUMSEY~8~1&q=' + encodeURIComponent(term));
+            const field = (r, name) => {
+                const f = (r.fieldValues || []).find(fv => fv && fv[name]);
+                return f && f[name] && f[name][0];
+            };
+            return {
+                total: +d.totalResults || null,
+                items: (d.results || []).filter(r => r.urlSize2).slice(0, PREVIEW_LIMIT).map(r => ({
+                    thumb: r.urlSize2, full: r.urlSize3 || r.urlSize2,
+                    title: r.displayName, artist: field(r, 'Author'), date: field(r, 'Date'),
+                    link: 'https://www.davidrumsey.com/luna/servlet/detail/' + encodeURIComponent(r.id) }))
+            };
+        }
+
+        // Rijksmuseum's open Linked Art data: search gives object ids, then each object -> picture -> image file.
+        async function previewRijks(term) {
+            const H = { headers: { Accept: 'application/ld+json' } };
+            const get = (u) => fetch(u, H).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
+            const searches = ['title', 'description'].map(f =>
+                get('https://data.rijksmuseum.nl/search/collection?imageAvailable=true&' + f + '=' + encodeURIComponent(term)).catch(() => null));
+            const pages = (await Promise.all(searches)).filter(Boolean);
+            const ids = [...new Set(pages.flatMap(p => (p.orderedItems || []).map(o => o.id)))].slice(0, 10); // 3 lookups per picture, so keep it modest
+            const total = Math.max(0, ...pages.map(p => (p.partOf && p.partOf.totalItems) || 0));
+            const items = await Promise.all(ids.map(async id => {
+                try {
+                    const o = await get(id);
+                    const visual = o.shows && o.shows[0] && await get(o.shows[0].id);
+                    const digital = visual && visual.digitally_shown_by && visual.digitally_shown_by[0] && await get(visual.digitally_shown_by[0].id);
+                    const ap = digital && digital.access_point && digital.access_point[0] && digital.access_point[0].id;
+                    if (!ap) return null;
+                    const names = (o.identified_by || []).filter(n => n.type === 'Name');
+                    const en = names.find(n => (n.language || []).some(l => /300388277/.test(l.id))) || names[0];
+                    const ts = o.produced_by && o.produced_by.timespan && o.produced_by.timespan.identified_by;
+                    const page = (o.subject_of || []).find(s => s.id && /rijksmuseum\.nl\/(en|nl)\/collect/.test(s.id));
+                    return {
+                        thumb: ap.replace('/full/max/', '/full/400,/'), full: ap.replace('/full/max/', '/full/1600,/'),
+                        title: en && en.content, date: ts && ts[0] && ts[0].content,
+                        link: page ? page.id : id };
+                } catch (e) { return null; }
+            }));
+            return { total, items: items.filter(Boolean) };
+        }
+
+        // Getty Museum: query its open data (SPARQL) for objects whose title contains the word, then read each record.
+        async function previewGetty(term) {
+            const safe = term.replace(/[\\"]/g, '').replace(/[.*+?^${}()|[\]]/g, '\\\\$&');
+            const query = `PREFIX crm: <http://www.cidoc-crm.org/cidoc-crm/>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+SELECT ?o (SAMPLE(?label) AS ?title) (SAMPLE(?rep) AS ?img) WHERE {
+  ?o a crm:E22_Human-Made_Object ; rdfs:label ?label ; crm:P138i_has_representation ?rep .
+  FILTER(REGEX(?label, "\\\\b${safe}", "i"))
+} GROUP BY ?o LIMIT ${PREVIEW_LIMIT + 4}`;
+            const r = await fetch('https://data.getty.edu/museum/collection/sparql', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/sparql-results+json' },
+                body: 'query=' + encodeURIComponent(query)
+            });
+            if (!r.ok) throw new Error('HTTP ' + r.status);
+            const rows = ((await r.json()).results || {}).bindings || [];
+            const items = await Promise.all(rows.map(async b => {
+                const img = b.img.value;
+                const item = {
+                    thumb: img.replace('/full/full/', '/full/!400,400/'), full: img.replace('/full/full/', '/full/!1600,1600/'),
+                    title: b.title.value.replace(/\s*\([^()]*\d[^()]*\)\s*$/, ''), link: b.o.value };
+                try {
+                    const o = await fetch(b.o.value, { headers: { Accept: 'application/ld+json' } }).then(x => x.json());
+                    const rights = (o.referred_to_by || []).map(x => x.content).join(' ');
+                    if (/©|all rights/i.test(rights)) return null; // skip pictures still under copyright
+                    const home = (o.subject_of || []).find(s => s.id && s.id.includes('getty.edu/art/collection/object/'));
+                    if (home) item.link = home.id;
+                    const p = o.produced_by || {};
+                    const maker = (p.carried_out_by || []).map(c => c._label).filter(x => x && x !== 'Unknown')[0];
+                    item.artist = maker;
+                    item.date = p.timespan && p.timespan._label;
+                } catch (e) {}
+                return item;
+            }));
+            return { total: null, items: items.filter(Boolean).slice(0, PREVIEW_LIMIT) };
         }
 
         const escapeHtml = (str) => String(str == null ? '' : str)
