@@ -1,0 +1,9 @@
+# Settings for the Cloudflare Worker that runs the search API.
+name = "pd-search-api"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+# Lets the Worker call itself once per collection, so each collection gets its own request budget.
+compatibility_flags = ["enable_ctx_exports"]
+
+[observability]
+enabled = true
