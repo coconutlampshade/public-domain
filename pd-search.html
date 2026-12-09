@@ -1247,9 +1247,9 @@
             };
         }
 
-        // Smithsonian Open Access API. DEMO_KEY works without sign-up but allows only a few searches per hour per visitor;
-        // a free personal key from api.data.gov raises that limit.
-        const SI_API_KEY = 'DEMO_KEY';
+        // Smithsonian Open Access API key from api.data.gov (free; visible in the page source, which is expected for this kind of key).
+        // If it ever stops working, 'DEMO_KEY' works too but allows only about 30 searches an hour per visitor.
+        const SI_API_KEY = 'gMcWGcLTLfMGNMcwgGHLCCPwfdHpzTfMq7bQjz9T';
         async function previewSmithsonian(term) {
             const q = term + ' AND online_media_type:"Images" AND media_usage:"CC0"';
             const d = await fetchJson('https://api.si.edu/openaccess/api/v1.0/search?rows=' + PREVIEW_LIMIT + '&api_key=' + SI_API_KEY + '&q=' + encodeURIComponent(q));
