@@ -76,6 +76,8 @@ Any website or app can call it (CORS is open). Answers can be cached for an hour
 - Digital Commonwealth works here even though browsers can't read it directly.
 - The Smithsonian key is the same public api.data.gov key used on the website. To use another,
   add a secret named `SI_API_KEY` in the Worker's **Settings > Variables and Secrets**.
+- Openverse limits apps that haven't signed up. The API uses Openverse's free key when the Worker has
+  two secrets, `OPENVERSE_CLIENT_ID` and `OPENVERSE_CLIENT_SECRET`, in **Settings > Variables and Secrets**.
 - Cloudflare's free plan allows 100,000 requests a day. Each `/search` runs each collection as its
   own small request, so a full search counts as about 16 of those.
 
