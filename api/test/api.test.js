@@ -79,6 +79,7 @@ test('Openverse uses a sign-in token when the secrets are set', async () => {
             { OPENVERSE_CLIENT_ID: 'id', OPENVERSE_CLIENT_SECRET: 'secret' }, ctx);
         const body = await r.json();
         assert.equal(body.status, 'ok');
+        assert.equal(body.auth, 'signed in');
         assert.equal(seen.find(x => x.u.includes('/images/')).auth, 'Bearer tok');
     } finally { globalThis.fetch = old; }
 });

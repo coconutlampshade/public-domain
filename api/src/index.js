@@ -40,8 +40,9 @@ const first = (v) => (Array.isArray(v) ? v[0] : v);
 // Openverse sign-in. The client id and secret live in Cloudflare as secrets named
 // OPENVERSE_CLIENT_ID and OPENVERSE_CLIENT_SECRET (never in this file). Tokens last about 12 hours.
 let openverseCache = null;
+let openverseAuthNote = 'not signed in: no secrets set';
 async function openverseToken(env) {
-    if (!env || !env.OPENVERSE_CLIENT_ID || !env.OPENVERSE_CLIENT_SECRET) return null;
+    if (!env || !env.OPENVERSE_CLIENT_ID || !env.OPENVERSE_CLIENT_SECRET) { openverseAuthNote = 'not signed in: no secrets set'; return null; }
     if (openverseCache && openverseCache.expires > Date.now()) return openverseCache.token;
     try {
         const body = new URLSearchParams({
@@ -50,10 +51,12 @@ async function openverseToken(env) {
         const d = await fetchJson('https://api.openverse.org/v1/auth_tokens/token/', {
             method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: body.toString()
         });
-        if (!d.access_token) return null;
+        if (!d.access_token) { openverseAuthNote = 'not signed in: no token in answer'; return null; }
+        openverseAuthNote = 'signed in';
         openverseCache = { token: d.access_token, expires: Date.now() + Math.max(60, (d.expires_in || 3600) - 300) * 1000 };
         return d.access_token;
     } catch (e) {
+        openverseAuthNote = 'not signed in: token request failed (' + ((e && e.message) || e) + ')';
         return null; // fall back to searching without a key
     }
 }
@@ -457,11 +460,14 @@ async function runSource(source, term, limit, budget, env) {
             title: it.title ? stripTags(it.title) : null, artist: it.artist || null, date: it.date || null,
             thumb: it.thumb, full: it.full || it.thumb, link: it.link || null, via: it.via || null
         }));
-        return { ...base, status: 'ok', total: typeof r.total === 'number' ? r.total : null, items };
+        return { ...base, status: 'ok', total: typeof r.total === 'number' ? r.total : null, items, ...extra(source) };
     } catch (e) {
-        return { ...base, status: 'error', error: String((e && e.message) || e), total: null, items: [] };
+        return { ...base, status: 'error', error: String((e && e.message) || e), total: null, items: [], ...extra(source) };
     }
 }
+
+// Extra details that help explain a collection's answer.
+const extra = (source) => (source.id === 'openverse' ? { auth: openverseAuthNote } : {});
 
 function clean(o) {
     for (const k of Object.keys(o)) if (o[k] === undefined || o[k] === '') o[k] = null;
