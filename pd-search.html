@@ -63,7 +63,7 @@
 
         /* ---------- Top bar ---------- */
         .topbar {
-            position: fixed;
+            position: absolute;
             top: 0; left: 0; right: 0;
             display: flex;
             justify-content: space-between;
@@ -383,10 +383,11 @@
             max-width: 420px;
             object-fit: cover;
             background: var(--tile);
-            opacity: 0;
-            transition: opacity 0.5s ease, transform 0.25s ease;
+            color: transparent; /* hide alt text while the picture loads */
+            transition: transform 0.25s ease;
         }
-        .thumb img.loaded { opacity: 1; }
+        .thumb img:not(.loaded) { animation: pulse 1.4s ease-in-out infinite; }
+        @keyframes pulse { 50% { opacity: 0.6; } }
         .thumb:hover img { transform: translateY(-3px); }
         .thumb-caption {
             width: 0;
@@ -539,6 +540,7 @@
         @media (prefers-reduced-motion: reduce) {
             .collage-item { animation: none; }
             .skeleton::after { animation: none; }
+            .thumb img:not(.loaded) { animation: none; }
         }
     </style>
 </head>
