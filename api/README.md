@@ -72,6 +72,7 @@ Any website or app can call it (CORS is open). Answers can be cached for an hour
 ## Notes
 
 - Always check a picture's `link` before reusing it: each collection decides its own rights.
+- Getty is slow (often 15 to 20 seconds). Leave it out with `sources=` if your app needs a fast answer.
 - Digital Commonwealth works here even though browsers can't read it directly.
 - The Smithsonian key is the same public api.data.gov key used on the website. To use another,
   add a secret named `SI_API_KEY` in the Worker's **Settings > Variables and Secrets**.

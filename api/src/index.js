@@ -28,8 +28,9 @@ const USER_AGENT = 'PublicDomainImageSearch/1.0 (+https://coconutlampshade.githu
 // ---------- small helpers ----------
 
 async function fetchJson(url, init = {}) {
-    const headers = { 'User-Agent': USER_AGENT, Accept: 'application/json', ...(init.headers || {}) };
-    const r = await fetch(url, { ...init, headers, signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS) });
+    const { timeout = UPSTREAM_TIMEOUT_MS, ...rest } = init;
+    const headers = { 'User-Agent': USER_AGENT, Accept: 'application/json', ...(rest.headers || {}) };
+    const r = await fetch(url, { ...rest, headers, signal: AbortSignal.timeout(timeout) });
     if (!r.ok) throw new Error('HTTP ' + r.status);
     return r.json();
 }
@@ -85,7 +86,7 @@ SELECT ?o (SAMPLE(?label) AS ?title) (SAMPLE(?rep) AS ?img) WHERE {
   FILTER(REGEX(?label, "\\\\b${safe}", "i"))
 } GROUP BY ?o LIMIT ${n + 4}`;
             const d = await fetchJson('https://data.getty.edu/museum/collection/sparql', {
-                method: 'POST',
+                method: 'POST', timeout: 25000, // Getty's word search is slow (often 15-20 seconds)
                 headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/sparql-results+json' },
                 body: 'query=' + encodeURIComponent(query)
             });
