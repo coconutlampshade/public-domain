@@ -37,6 +37,27 @@ async function fetchJson(url, init = {}) {
 const stripTags = (s) => String(s || '').replace(/<[^>]*>/g, '').trim();
 const first = (v) => (Array.isArray(v) ? v[0] : v);
 
+// Openverse sign-in. The client id and secret live in Cloudflare as secrets named
+// OPENVERSE_CLIENT_ID and OPENVERSE_CLIENT_SECRET (never in this file). Tokens last about 12 hours.
+let openverseCache = null;
+async function openverseToken(env) {
+    if (!env || !env.OPENVERSE_CLIENT_ID || !env.OPENVERSE_CLIENT_SECRET) return null;
+    if (openverseCache && openverseCache.expires > Date.now()) return openverseCache.token;
+    try {
+        const body = new URLSearchParams({
+            grant_type: 'client_credentials', client_id: env.OPENVERSE_CLIENT_ID, client_secret: env.OPENVERSE_CLIENT_SECRET
+        });
+        const d = await fetchJson('https://api.openverse.org/v1/auth_tokens/token/', {
+            method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: body.toString()
+        });
+        if (!d.access_token) return null;
+        openverseCache = { token: d.access_token, expires: Date.now() + Math.max(60, (d.expires_in || 3600) - 300) * 1000 };
+        return d.access_token;
+    } catch (e) {
+        return null; // fall back to searching without a key
+    }
+}
+
 // ---------- collections ----------
 // Each preview(term, opts) returns { total, items: [{thumb, full, title, artist, date, link, via}] }.
 // opts.limit = how many pictures to return. opts.budget = 'full' when this collection runs on its
@@ -295,8 +316,11 @@ SELECT ?o (SAMPLE(?label) AS ?title) (SAMPLE(?rep) AS ?img) WHERE {
     {
         id: 'openverse', name: 'Openverse', categories: ['photos', 'art', 'history'],
         url: 'https://openverse.org/search/image?license=pdm,cc0&q=',
-        preview: async (term, { limit }) => {
-            const d = await fetchJson('https://api.openverse.org/v1/images/?license=pdm,cc0&page_size=' + limit + '&q=' + encodeURIComponent(term));
+        preview: async (term, { limit, env }) => {
+            // Openverse limits apps that aren't signed up, so use our key when Cloudflare has one.
+            const token = await openverseToken(env);
+            const d = await fetchJson('https://api.openverse.org/v1/images/?license=pdm,cc0&page_size=' + limit + '&q=' + encodeURIComponent(term),
+                token ? { headers: { Authorization: 'Bearer ' + token } } : {});
             return {
                 total: d.result_count,
                 items: (d.results || []).filter(r => r.thumbnail).map(r => ({
