@@ -234,7 +234,9 @@ SELECT ?o (SAMPLE(?label) AS ?title) (SAMPLE(?rep) AS ?img) WHERE {
         url: 'https://www.artic.edu/collection?q=', params: '&is_public_domain=1',
         preview: async (term, { limit }) => {
             // ARTIC pads results with unrelated works scored near 0, so ask for extra and keep only real hits.
-            const d = await fetchJson('https://api.artic.edu/api/v1/artworks/search?fields=id,title,image_id,is_public_domain,artist_title,date_display&limit=' + Math.max(40, limit * 2) + '&q=' + encodeURIComponent(term));
+            // ARTIC asks apps to name themselves in an AIC-User-Agent header.
+            const d = await fetchJson('https://api.artic.edu/api/v1/artworks/search?fields=id,title,image_id,is_public_domain,artist_title,date_display&limit=' + Math.max(40, limit * 2) + '&q=' + encodeURIComponent(term),
+                { headers: { 'AIC-User-Agent': USER_AGENT } });
             return {
                 total: null,
                 items: (d.data || []).filter(a => a._score > 1 && a.is_public_domain && a.image_id).slice(0, limit).map(a => ({
@@ -395,7 +397,7 @@ SELECT ?o (SAMPLE(?label) AS ?title) (SAMPLE(?rep) AS ?img) WHERE {
         id: 'rumsey', name: 'David Rumsey Map Collection', categories: ['history'],
         url: 'https://www.davidrumsey.com/luna/servlet/view/search?q=',
         preview: async (term, { limit }) => {
-            const d = await fetchJson('https://www.davidrumsey.com/luna/servlet/as/search?os=0&lc=RUMSEY~8~1&q=' + encodeURIComponent(term));
+            const d = await fetchJson('https://www.davidrumsey.com/luna/servlet/as/search?os=0&lc=RUMSEY~8~1&q=' + encodeURIComponent(term), { timeout: 15000 }); // sometimes slow
             const field = (r, name) => {
                 const f = (r.fieldValues || []).find(fv => fv && fv[name]);
                 return f && f[name] && f[name][0];
