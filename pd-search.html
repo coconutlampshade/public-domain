@@ -1002,7 +1002,7 @@
             categories: ['art', 'history']
         }, {
             name: 'Digital Commonwealth',
-            preview: previewDigitalCommonwealth,
+            // No preview: digitalcommonwealth.org's search API doesn't allow other websites to read it (no CORS header).
             url: 'https://www.digitalcommonwealth.org/search?f%5Breuse_allowed_ssi%5D%5B%5D=creative+commons&q=',
             categories: ['photos', 'history']
         }, {
@@ -1108,7 +1108,8 @@
         const stripTags = (s) => String(s || '').replace(/<[^>]*>/g, '').trim();
 
         async function previewMet(term) {
-            const s = await fetchJson('https://collectionapi.metmuseum.org/public/collection/v1/search?hasImages=true&q=' + encodeURIComponent(term));
+            // The Met retired /v1/search on 2026-10-01 (it now returns 410); /v1.1/search is the replacement.
+            const s = await fetchJson('https://collectionapi.metmuseum.org/public/collection/v1.1/search?hasImages=true&limit=24&q=' + encodeURIComponent(term));
             const ids = (s.objectIDs || []).slice(0, 24);
             const objs = await Promise.all(ids.map(id =>
                 fetchJson('https://collectionapi.metmuseum.org/public/collection/v1/objects/' + id).catch(() => null)));
@@ -1161,19 +1162,6 @@
                         date: prod && prod.dates && prod.dates[0] && prod.dates[0].label,
                         link: 'https://wellcomecollection.org/works/' + w.id };
                 })
-            };
-        }
-
-        async function previewDigitalCommonwealth(term) {
-            const d = await fetchJson('https://www.digitalcommonwealth.org/search.json?f%5Breuse_allowed_ssi%5D%5B%5D=creative+commons&q=' + encodeURIComponent(term));
-            return {
-                total: d.meta && d.meta.pages && d.meta.pages.total_count,
-                items: d.data.filter(x => x.attributes && x.attributes.exemplary_image_ssi).slice(0, PREVIEW_LIMIT).map(x => ({
-                    thumb: 'https://iiif.digitalcommonwealth.org/iiif/2/' + x.attributes.exemplary_image_ssi + '/full/300,/0/default.jpg',
-                    full: 'https://iiif.digitalcommonwealth.org/iiif/2/' + x.attributes.exemplary_image_ssi + '/full/1200,/0/default.jpg',
-                    title: x.attributes.title_info_primary_tsi,
-                    date: x.attributes.date_tsim && x.attributes.date_tsim[0],
-                    link: 'https://www.digitalcommonwealth.org/search/' + x.id }))
             };
         }
 

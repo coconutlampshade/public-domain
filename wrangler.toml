@@ -1,0 +1,16 @@
+# Cloudflare Worker for the search API (code lives in api/).
+# This copy at the top of the repository lets Cloudflare build from either the
+# top folder or api/. Keep it the same as api/wrangler.toml.
+name = "pd-search-api"
+main = "api/src/index.js"
+compatibility_date = "2026-11-01"
+# Lets the Worker call itself once per collection, so each collection gets its own request budget.
+compatibility_flags = ["enable_ctx_exports"]
+workers_dev = true
+preview_urls = true
+
+# Branch and pull request previews (can stay empty).
+[previews]
+
+[observability]
+enabled = true
