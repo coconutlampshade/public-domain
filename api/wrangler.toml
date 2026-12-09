@@ -8,5 +8,8 @@ compatibility_flags = ["enable_ctx_exports"]
 workers_dev = true
 preview_urls = true
 
+# Branch and pull request previews (can stay empty).
+[previews]
+
 [observability]
 enabled = true
