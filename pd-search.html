@@ -1,350 +1,603 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
     <title>Mostly Public Domain Image Search</title>
+    <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <script defer data-domain="coconutlampshade.github.io" src="https://mark-stats-theta.vercel.app/js/v.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <script>
+        // Apply saved light/dark choice before paint to avoid a flash
+        (function () {
+            try {
+                var t = localStorage.getItem('pd-theme');
+                if (t === 'dark' || (!t && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+                    document.documentElement.classList.add('dark');
+                }
+            } catch (e) {}
+        })();
+    </script>
     <style>
+        :root {
+            --bg: #f3f1ec;
+            --surface: #fbfaf7;
+            --ink: #141414;
+            --muted: #6f6c66;
+            --faint: #a19d95;
+            --line: rgba(20, 20, 20, 0.08);
+            --chip: #e8e5de;
+            --tile: #e2dfd8;
+            --shadow: 0 1px 2px rgba(20, 20, 20, 0.04), 0 12px 32px rgba(20, 20, 20, 0.07);
+            --font: 'Inter Tight', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif;
+        }
+        html.dark {
+            --bg: #121211;
+            --surface: #1c1b19;
+            --ink: #f1efe9;
+            --muted: #a3a09a;
+            --faint: #6f6c66;
+            --line: rgba(255, 255, 255, 0.09);
+            --chip: #2a2926;
+            --tile: #262522;
+            --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 12px 32px rgba(0, 0, 0, 0.35);
+        }
+
+        * { box-sizing: border-box; }
+
+        html, body { background: var(--bg); }
         body {
             margin: 0;
-            padding: 20px;
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Helvetica Neue', Arial, sans-serif;
-            background: #ffffff;
-            color: #1a1a1a;
-            line-height: 1.6;
+            font-family: var(--font);
+            color: var(--ink);
+            line-height: 1.5;
             font-size: 16px;
+            letter-spacing: 0.01em;
+            -webkit-font-smoothing: antialiased;
+            transition: background-color 0.3s ease, color 0.3s ease;
+            overflow-x: hidden;
         }
+        a { color: inherit; }
+        button { font-family: inherit; }
 
-        .search-container {
-            max-width: 700px;
-            margin: 60px auto;
+        /* ---------- Top bar ---------- */
+        .topbar {
+            position: fixed;
+            top: 0; left: 0; right: 0;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 20px 28px;
+            z-index: 50;
+            pointer-events: none;
+        }
+        .topbar > * { pointer-events: auto; }
+        .wordmark {
+            font-weight: 800;
+            font-size: 1rem;
+            letter-spacing: -0.02em;
+            text-decoration: none;
+            display: inline-flex;
+            align-items: center;
+            gap: 10px;
+            background: none;
+            border: none;
+            color: var(--ink);
+            cursor: pointer;
+            padding: 0;
+            opacity: 0;
+            transform: translateY(-4px);
+            transition: opacity 0.25s ease, transform 0.25s ease;
+        }
+        .wordmark .dot {
+            width: 22px; height: 22px;
+            border-radius: 50%;
+            background: var(--ink);
+            display: inline-block;
+            box-shadow: inset -6px -4px 0 rgba(255,255,255,0.18);
+        }
+        body.has-results .wordmark { opacity: 1; transform: none; }
+        .round-btn {
+            width: 44px; height: 44px;
+            border-radius: 50%;
+            border: 1px solid var(--line);
+            background: var(--surface);
+            color: var(--ink);
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            box-shadow: var(--shadow);
+            transition: transform 0.15s ease;
+        }
+        .round-btn:hover { transform: scale(1.06); }
+        .round-btn svg { width: 18px; height: 18px; }
+        .icon-moon { display: none; }
+        html.dark .icon-moon { display: block; }
+        html.dark .icon-sun { display: none; }
+
+        /* ---------- Hero ---------- */
+        .hero {
+            position: relative;
+            min-height: 92vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 100px 20px 60px;
+            transition: min-height 0.4s ease, padding 0.4s ease;
+        }
+        body.has-results .hero {
+            min-height: 0;
+            padding: 92px 20px 8px;
+        }
+        .hero-inner {
+            position: relative;
+            z-index: 2;
+            width: 100%;
+            max-width: 680px;
             text-align: center;
         }
-
         h1 {
-            font-size: 2.5rem;
-            font-weight: 700;
-            margin: 0 0 16px 0;
-            color: #0d47a1;
-            letter-spacing: -0.02em;
-            line-height: 1.2;
+            font-size: clamp(2.6rem, 6.2vw, 4.4rem);
+            font-weight: 800;
+            letter-spacing: -0.035em;
+            line-height: 0.98;
+            margin: 0 0 18px;
         }
-
         .subtitle {
-            font-size: 1.125rem;
-            color: #666;
-            margin: 0 0 48px 0;
-            font-weight: 400;
-            line-height: 1.5;
-        }
-
-        .search-input {
-            width: 100%;
-            padding: 24px 20px;
-            font-size: 1.125rem;
-            font-weight: 400;
-            border: 2px solid #e0e0e0;
-            border-radius: 12px;
-            box-shadow: 0 2px 8px rgba(0,0,0,0.08);
-            transition: all 0.2s ease;
-            margin-bottom: 32px;
-            font-family: inherit;
-        }
-
-        .search-input:focus {
-            outline: none;
-            border-color: #2196F3;
-            box-shadow: 0 4px 16px rgba(33,150,243,0.15);
-            transform: translateY(-1px);
-        }
-
-        .search-input::placeholder {
-            color: #999;
-            font-weight: 400;
-        }
-
-        .search-button {
-            background: #2196F3;
-            color: white;
-            border: none;
-            padding: 16px 32px;
-            border-radius: 10px;
             font-size: 1rem;
-            font-weight: 600;
-            cursor: pointer;
-            transition: all 0.2s ease;
-            margin: 0 8px;
-            font-family: inherit;
-            letter-spacing: 0.01em;
+            color: var(--muted);
+            margin: 0 0 28px;
+        }
+        body.has-results h1,
+        body.has-results .subtitle { display: none; }
+
+        /* Floating collage behind the hero */
+        .collage {
+            position: absolute;
+            inset: 0;
+            z-index: 1;
+            pointer-events: none;
+            overflow: hidden;
+            -webkit-mask-image: radial-gradient(ellipse 34% 40% at 50% 46%, transparent 55%, #000 100%);
+                    mask-image: radial-gradient(ellipse 34% 40% at 50% 46%, transparent 55%, #000 100%);
+            transition: opacity 0.4s ease;
+        }
+        body.has-results .collage { opacity: 0; visibility: hidden; }
+        .collage-item {
+            position: absolute;
+            width: var(--w);
+            transform: translate(-50%, -50%) rotate(var(--r));
+            opacity: 0;
+            transition: opacity 1.2s ease;
+            animation: drift var(--d) ease-in-out infinite alternate;
+        }
+        .collage-item.loaded { opacity: var(--o); }
+        .collage-item img {
+            display: block;
+            width: 100%;
+            height: auto;
+            box-shadow: 0 14px 30px rgba(20, 20, 20, 0.16);
+            filter: blur(var(--b)) saturate(0.85);
+        }
+        @keyframes drift {
+            from { transform: translate(-50%, -50%) rotate(var(--r)); }
+            to   { transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) rotate(calc(var(--r) * -0.6)); }
         }
 
-        .search-button:hover {
-            transform: translateY(-1px);
-            box-shadow: 0 6px 20px rgba(33,150,243,0.25);
-            background: #1976D2;
-        }
-
-        .search-button:active {
-            transform: translateY(0);
-        }
-
-        .clear-button {
-            background: #f5f5f5;
-            color: #666;
-            border: 1px solid #e0e0e0;
-        }
-
-        .clear-button:hover {
-            background: #eeeeee;
-            color: #333;
-            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
-        }
-
-                 .results-grid {
-             display: grid;
-             grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-             gap: 12px;
-             padding: 15px 0;
-         }
-
-         .archive-card {
-             background: white;
-             border-radius: 10px;
-             padding: 16px;
-             box-shadow: 0 2px 8px rgba(0,0,0,0.06);
-             transition: all 0.2s ease;
-             cursor: pointer;
-             text-align: left;
-             border: 1px solid #f0f0f0;
-         }
-
-        .archive-card:hover {
-            transform: translateY(-2px);
-            box-shadow: 0 8px 24px rgba(0,0,0,0.12);
-            border-color: #e0e0e0;
-        }
-
-                 .archive-title {
-             font-size: 1rem;
-             font-weight: 600;
-             color: #1a1a1a;
-             margin: 0;
-             line-height: 1.3;
-             letter-spacing: -0.01em;
-         }
-
-        /* Live preview strips (sources with open APIs) */
-        .results-container {
-            position: relative;
-            left: 50%;
-            transform: translateX(-50%);
-            width: min(1100px, calc(100vw - 40px));
+        /* ---------- Search bar ---------- */
+        .search-bar {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            background: var(--surface);
+            border: 1px solid var(--line);
+            border-radius: 999px;
+            padding: 8px 8px 8px 22px;
+            box-shadow: var(--shadow);
+            transition: box-shadow 0.2s ease, border-color 0.2s ease;
             text-align: left;
         }
+        .search-bar:focus-within {
+            border-color: rgba(20, 20, 20, 0.22);
+            box-shadow: 0 0 0 4px rgba(20, 20, 20, 0.05), var(--shadow);
+        }
+        html.dark .search-bar:focus-within { border-color: rgba(255, 255, 255, 0.25); }
+        .search-bar .icon-search { width: 18px; height: 18px; color: var(--muted); flex: none; }
+        .search-input {
+            flex: 1;
+            min-width: 0;
+            border: none;
+            background: transparent;
+            color: var(--ink);
+            font: inherit;
+            font-size: 1.06rem;
+            padding: 12px 8px;
+            outline: none;
+        }
+        .search-input::placeholder { color: var(--faint); }
+        .clear-btn {
+            width: 36px; height: 36px;
+            border: none;
+            border-radius: 50%;
+            background: transparent;
+            color: var(--muted);
+            cursor: pointer;
+            display: none;
+            align-items: center;
+            justify-content: center;
+        }
+        .clear-btn:hover { background: var(--chip); color: var(--ink); }
+        .search-bar.has-text .clear-btn { display: inline-flex; }
+        .go-btn {
+            width: 44px; height: 44px;
+            flex: none;
+            border: none;
+            border-radius: 50%;
+            background: var(--ink);
+            color: var(--bg);
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            transition: transform 0.15s ease;
+        }
+        .go-btn:hover { transform: scale(1.07); }
+        .go-btn svg, .clear-btn svg { width: 18px; height: 18px; }
+        .search-bar.shake { animation: shake 0.35s ease; }
+        @keyframes shake {
+            20%, 60% { transform: translateX(-6px); }
+            40%, 80% { transform: translateX(6px); }
+        }
+
+        /* Suggestions */
+        .suggestion-container {
+            margin: 22px 0 0;
+            display: flex;
+            gap: 8px;
+            justify-content: center;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+        .suggestions-prompt {
+            color: var(--muted);
+            font-size: 0.9rem;
+            margin-right: 4px;
+        }
+        .suggestion-tag {
+            padding: 7px 15px;
+            background: var(--chip);
+            border-radius: 999px;
+            cursor: pointer;
+            font-size: 0.9rem;
+            font-weight: 500;
+            color: var(--ink);
+            transition: background 0.15s ease, color 0.15s ease;
+        }
+        .suggestion-tag:hover { background: var(--ink); color: var(--bg); }
+        body.has-results .suggestion-container { display: none; }
+
+        /* ---------- Results ---------- */
+        .results-container {
+            width: min(1240px, calc(100vw - 48px));
+            margin: 0 auto;
+            text-align: left;
+        }
+        .query-head {
+            display: flex;
+            align-items: flex-end;
+            justify-content: space-between;
+            gap: 16px;
+            flex-wrap: wrap;
+            margin: 40px 0 8px;
+        }
+        .query-title {
+            font-size: clamp(2.2rem, 5vw, 3.6rem);
+            font-weight: 800;
+            letter-spacing: -0.035em;
+            line-height: 1;
+            margin: 0;
+            word-break: break-word;
+        }
+        .query-meta { color: var(--muted); font-size: 0.92rem; padding-bottom: 6px; }
+
+        .source-chips {
+            display: flex;
+            gap: 6px;
+            flex-wrap: wrap;
+            margin: 18px 0 8px;
+        }
+        .source-chip {
+            font-size: 0.82rem;
+            font-weight: 500;
+            padding: 6px 12px;
+            border-radius: 999px;
+            background: var(--chip);
+            color: var(--ink);
+            text-decoration: none;
+            transition: background 0.15s ease, color 0.15s ease;
+        }
+        .source-chip:hover { background: var(--ink); color: var(--bg); }
+
         .preview-section {
-            margin: 28px 0;
+            margin: 44px 0 0;
+            scroll-margin-top: 80px;
         }
         .preview-header {
             display: flex;
             align-items: baseline;
             justify-content: space-between;
             gap: 12px;
-            margin-bottom: 10px;
+            margin-bottom: 14px;
         }
         .preview-header h2 {
-            font-size: 1.15rem;
+            font-size: 1.3rem;
             font-weight: 700;
+            letter-spacing: -0.02em;
             margin: 0;
-            color: #1a1a1a;
         }
-        .preview-header a {
-            color: #2196F3;
-            text-decoration: none;
-            font-weight: 600;
-            font-size: 0.95rem;
-            white-space: nowrap;
-        }
-        .preview-header a:hover { text-decoration: underline; }
         .preview-count {
-            color: #888;
+            color: var(--muted);
             font-weight: 400;
             font-size: 0.9rem;
-            margin-left: 8px;
+            letter-spacing: 0;
+            margin-left: 10px;
         }
+        .see-all {
+            font-weight: 600;
+            font-size: 0.88rem;
+            text-decoration: none;
+            white-space: nowrap;
+            padding: 8px 14px;
+            border-radius: 999px;
+            border: 1px solid var(--line);
+            background: var(--surface);
+            transition: background 0.15s ease, color 0.15s ease;
+        }
+        .see-all:hover { background: var(--ink); color: var(--bg); }
+
         .thumb-row {
             display: flex;
-            gap: 10px;
+            gap: 14px;
             overflow-x: auto;
-            padding-bottom: 8px;
+            padding-bottom: 14px;
             scroll-snap-type: x proximity;
             -webkit-overflow-scrolling: touch;
+            scrollbar-width: thin;
+            scrollbar-color: var(--chip) transparent;
         }
         .thumb {
             flex: 0 0 auto;
-            width: 170px;
+            display: flex;
+            flex-direction: column;
             scroll-snap-align: start;
             text-decoration: none;
             color: inherit;
         }
         .thumb img {
             display: block;
-            width: 170px;
-            height: 170px;
+            height: 260px;
+            width: auto;
+            min-width: 120px;
+            max-width: 420px;
             object-fit: cover;
-            border-radius: 8px;
-            background: #f2f2f2;
-            border: 1px solid #eee;
-            transition: transform 0.15s ease, box-shadow 0.15s ease;
+            background: var(--tile);
+            opacity: 0;
+            transition: opacity 0.5s ease, transform 0.25s ease;
         }
-        .thumb:hover img {
-            transform: translateY(-2px);
-            box-shadow: 0 8px 20px rgba(0,0,0,0.15);
-        }
+        .thumb img.loaded { opacity: 1; }
+        .thumb:hover img { transform: translateY(-3px); }
         .thumb-caption {
-            font-size: 0.78rem;
-            color: #555;
+            width: 0;
+            min-width: 100%;
+            font-size: 0.82rem;
+            font-weight: 500;
             line-height: 1.3;
-            margin-top: 6px;
+            margin-top: 8px;
             display: -webkit-box;
             -webkit-line-clamp: 2;
             -webkit-box-orient: vertical;
             overflow: hidden;
         }
-        .preview-status {
-            color: #888;
-            font-size: 0.9rem;
-            padding: 12px 0;
+        .skeleton {
+            flex: 0 0 auto;
+            height: 260px;
+            background: var(--tile);
+            position: relative;
+            overflow: hidden;
         }
-        .preview-status a { color: #2196F3; }
+        .skeleton::after {
+            content: '';
+            position: absolute;
+            inset: 0;
+            background: linear-gradient(90deg, transparent, rgba(255,255,255,0.35), transparent);
+            transform: translateX(-100%);
+            animation: shimmer 1.4s infinite;
+        }
+        html.dark .skeleton::after { background: linear-gradient(90deg, transparent, rgba(255,255,255,0.06), transparent); }
+        @keyframes shimmer { to { transform: translateX(100%); } }
+
+        .preview-status {
+            color: var(--muted);
+            font-size: 0.92rem;
+            padding: 22px 20px;
+            background: var(--surface);
+            border: 1px dashed var(--line);
+            border-radius: 14px;
+        }
+        .preview-status a { color: var(--ink); font-weight: 600; }
+
+        .more-sources {
+            margin: 64px 0 0;
+            padding-top: 36px;
+            border-top: 1px solid var(--line);
+        }
         .more-sources-label {
-            font-size: 1.15rem;
+            font-size: 1.3rem;
             font-weight: 700;
-            margin: 36px 0 4px 0;
+            letter-spacing: -0.02em;
+            margin: 0 0 4px;
         }
         .more-sources-note {
-            color: #888;
-            font-size: 0.9rem;
-            margin: 0 0 8px 0;
+            color: var(--muted);
+            font-size: 0.92rem;
+            margin: 0 0 18px;
         }
-        @media (max-width: 768px) {
-            .thumb, .thumb img { width: 130px; }
-            .thumb img { height: 130px; }
-            .preview-header { flex-wrap: wrap; align-items: center; }
-            .preview-header h2 { font-size: 1.05rem; flex: 1 1 100%; }
-            .preview-header a { white-space: normal; font-size: 0.9rem; }
-            .preview-header a .long { display: none; }
+        .results-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+            gap: 10px;
         }
-
-        .archive-description {
-            color: #666;
-            font-size: 0.85em;
-            line-height: 1.4;
+        .archive-card {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            background: var(--surface);
+            border: 1px solid var(--line);
+            border-radius: 14px;
+            padding: 16px 18px;
+            text-decoration: none;
+            transition: background 0.15s ease, color 0.15s ease, transform 0.15s ease;
         }
+        .archive-card:hover { background: var(--ink); color: var(--bg); transform: translateY(-2px); }
+        .archive-title { font-size: 0.95rem; font-weight: 600; line-height: 1.3; }
+        .archive-card .arrow { opacity: 0.5; flex: none; }
 
-                 @media (max-width: 768px) {
-             .search-container {
-                 margin: 40px auto;
-                 padding: 0 16px;
-             }
-             
-             h1 {
-                 font-size: 2rem;
-                 margin-bottom: 12px;
-             }
-             
-             .subtitle {
-                 font-size: 1rem;
-                 margin-bottom: 32px;
-             }
-             
-             .search-input {
-                 padding: 20px 16px;
-                 font-size: 1rem;
-                 margin-bottom: 24px;
-             }
-             
-             .search-button {
-                 padding: 14px 24px;
-                 font-size: 0.95rem;
-                 margin: 0 4px;
-             }
-             
-             .suggestion-container {
-                 margin: 20px 0 32px;
-                 gap: 8px;
-             }
-             
-             .suggestion-tag {
-                 padding: 8px 14px;
-                 font-size: 0.85rem;
-             }
-             
-             .results-grid {
-                 grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
-                 gap: 10px;
-             }
-             
-             .archive-card {
-                 padding: 12px;
-             }
-             
-             .archive-title {
-                 font-size: 0.9rem;
-             }
-         }
-
-        .suggestions-prompt {
-            color: #666;
-            font-size: 0.95rem;
+        /* ---------- Footer & modal ---------- */
+        .site-footer {
+            text-align: center;
+            padding: 64px 20px 40px;
+            color: var(--faint);
+            font-size: 0.8rem;
+        }
+        .site-footer button {
+            background: none;
+            border: none;
+            color: var(--muted);
+            font-size: 0.88rem;
             font-weight: 500;
-            display: flex;
-            align-items: center;
-            margin-right: 12px;
-        }
-
-        .suggestion-container {
-            margin: 24px 0 40px;
-            display: flex;
-            gap: 12px;
-            justify-content: center;
-            align-items: center;
-            flex-wrap: wrap;
-        }
-
-        .suggestion-tag {
-            padding: 10px 18px;
-            background: white;
-            border-radius: 24px;
-            box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+            text-decoration: underline;
+            text-underline-offset: 3px;
             cursor: pointer;
-            transition: all 0.2s ease;
-            font-size: 0.9rem;
-            font-weight: 500;
-            color: #555;
-            border: 1px solid #f0f0f0;
+            margin-bottom: 10px;
+        }
+        .modal {
+            display: none;
+            position: fixed;
+            z-index: 1000;
+            inset: 0;
+            background: rgba(10, 10, 10, 0.45);
+            -webkit-backdrop-filter: blur(6px);
+                    backdrop-filter: blur(6px);
+            padding: 5vh 16px;
+            overflow-y: auto;
+        }
+        .modal-box {
+            background: var(--surface);
+            color: var(--ink);
+            margin: 0 auto;
+            padding: 34px;
+            border-radius: 20px;
+            max-width: 600px;
+            position: relative;
+            box-shadow: var(--shadow);
+        }
+        .modal-box h3 { margin: 0 0 18px; font-size: 1.4rem; font-weight: 700; letter-spacing: -0.02em; padding-right: 40px; }
+        .modal-box p { color: var(--muted); font-size: 0.95rem; line-height: 1.6; margin: 0 0 16px; }
+        .modal-box p:last-child { margin: 0; font-style: italic; font-size: 0.9rem; }
+        .modal-close { position: absolute; right: 18px; top: 18px; width: 38px; height: 38px; box-shadow: none; }
+
+        /* ---------- Small screens ---------- */
+        @media (max-width: 768px) {
+            .topbar { padding: 14px 16px; }
+            .round-btn { width: 40px; height: 40px; }
+            .hero { min-height: 88vh; padding: 90px 16px 40px; }
+            body.has-results .hero { padding: 76px 16px 4px; }
+            .subtitle { font-size: 0.95rem; }
+            .search-bar { padding: 6px 6px 6px 16px; }
+            .search-input { font-size: 1rem; padding: 10px 6px; }
+            .collage {
+                -webkit-mask-image: linear-gradient(180deg, #000 0%, transparent 34%, transparent 70%, #000 100%);
+                        mask-image: linear-gradient(180deg, #000 0%, transparent 34%, transparent 70%, #000 100%);
+            }
+            .results-container { width: calc(100vw - 32px); }
+            .query-head { margin-top: 28px; }
+            .preview-section { margin-top: 36px; }
+            .preview-header { align-items: center; }
+            .preview-header h2 { font-size: 1.1rem; }
+            .preview-count { display: block; margin: 2px 0 0; font-size: 0.82rem; }
+            .see-all .long { display: none; }
+            .thumb img, .skeleton { height: 190px; }
+            .thumb img { max-width: 300px; }
+            .results-grid { grid-template-columns: 1fr 1fr; gap: 8px; }
+            .archive-card { padding: 14px; }
+            .archive-title { font-size: 0.86rem; }
         }
 
-        .suggestion-tag:hover {
-            transform: translateY(-1px);
-            box-shadow: 0 4px 12px rgba(33,150,243,0.15);
-            color: #2196F3;
-            border-color: #e3f2fd;
+        @media (prefers-reduced-motion: reduce) {
+            .collage-item { animation: none; }
+            .skeleton::after { animation: none; }
         }
     </style>
 </head>
 <body>
-    <div class="search-container">
-        <h1>Mostly Public Domain Image Search</h1>
-        <p class="subtitle">Search across multiple image collections. Check the results for the license of each image.</p>
-        <div id="search-input-container">
-            <input type="text" id="search-input" class="search-input" placeholder="Enter search term...">
-            <div style="margin-top: 20px;">
-                <button class="search-button" onclick="performSearch()">Search</button>
-                <button class="search-button clear-button" onclick="clearSearch()">Clear</button>
+    <header class="topbar">
+        <button class="wordmark" onclick="clearSearch()" aria-label="Back to start"><span class="dot"></span>Mostly Public Domain</button>
+        <button class="round-btn" id="theme-toggle" aria-label="Switch light or dark mode" title="Light / dark">
+            <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+            <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+        </button>
+    </header>
+
+    <section class="hero">
+        <div class="collage" id="collage" aria-hidden="true"></div>
+        <div class="hero-inner search-container">
+            <h1>Mostly Public Domain<br>Image Search</h1>
+            <p class="subtitle">Search dozens of museum and library collections at once. Check each result for its license.</p>
+            <div id="search-input-container">
+                <div class="search-bar" id="search-bar">
+                    <svg class="icon-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                    <input type="text" id="search-input" class="search-input" placeholder="Owls, lighthouses, old maps&hellip;" autocomplete="off" aria-label="Search term">
+                    <button class="clear-btn" onclick="clearSearch()" aria-label="Clear search" title="Clear">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+                    </button>
+                    <button class="go-btn search-button" onclick="performSearch()" aria-label="Search" title="Search">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+                    </button>
+                </div>
             </div>
+            <div id="suggestions" class="suggestion-container"></div>
         </div>
-        <div id="suggestions" class="suggestion-container"></div>
-        <div id="results" class="results-container"></div>
+    </section>
+
+    <main id="results" class="results-container"></main>
+
+
+    <footer class="site-footer">
+        <button onclick="showDisclaimer()">Disclaimer &amp; Limitation of Liability</button>
+        <div>This site uses privacy-friendly analytics from Plausible. No personal data is collected.</div>
+    </footer>
+
+    <!-- Disclaimer Modal -->
+    <div id="disclaimerModal" class="modal">
+        <div class="modal-box">
+            <button class="round-btn modal-close" onclick="hideDisclaimer()" aria-label="Close">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+            </button>
+            <h3>Disclaimer &amp; Limitation of Liability</h3>
+            <p>
+                The information and services provided by this website are for informational purposes only. While we strive to provide accurate and up-to-date results, we make no warranties or representations regarding the completeness, accuracy, reliability, or availability of any content or images found through this site.
+            </p>
+            <p>
+                Users are solely responsible for verifying the license and usage rights of any images before use. We expressly disclaim any and all liability for any loss or damage arising from reliance on information provided by this site or from use of any images found through this service.
+            </p>
+            <p>
+                By using this website, you agree to assume all risks associated with its use and to hold the site owner harmless from any claims, damages, or other liabilities arising out of your use of this site or any content accessed through it.
+            </p>
+            <p>This site is governed by the laws of the United States.</p>
+        </div>
     </div>
 
     <script>
@@ -477,8 +730,14 @@
         }];
 
         function clearSearch() {
-            document.getElementById('search-input').value = '';
+            const input = document.getElementById('search-input');
+            input.value = '';
             document.getElementById('results').innerHTML = '';
+            document.getElementById('search-bar').classList.remove('has-text');
+            document.body.classList.remove('has-results');
+            searchSeq++; // ignore previews still loading
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+            input.focus();
         }
 
         // ---- Live previews: each returns { total, items: [{thumb, title, link}] } ----
@@ -615,34 +874,57 @@
             const searchTerm = searchInput.value.trim();
             
             if (!searchTerm) {
-                alert('Please enter a search term');
+                const bar = document.getElementById('search-bar');
+                bar.classList.remove('shake');
+                void bar.offsetWidth; // restart the animation
+                bar.classList.add('shake');
+                searchInput.focus();
                 return;
             }
+
+            document.body.classList.add('has-results');
+            document.getElementById('search-bar').classList.add('has-text');
+            searchInput.blur();
+            window.scrollTo({ top: 0 });
 
             const seq = ++searchSeq;
             const resultsDiv = document.getElementById('results');
             const withPreview = databases.filter(db => db.preview);
             const linkOnly = databases.filter(db => !db.preview);
 
+            const skeletonWidths = [190, 150, 230, 170, 260, 140, 200];
             resultsDiv.innerHTML = `
+                <div class="query-head">
+                    <h2 class="query-title">&ldquo;${escapeHtml(searchTerm)}&rdquo;</h2>
+                    <div class="query-meta">${databases.length} collections searched</div>
+                </div>
+                <nav class="source-chips" aria-label="Jump to a collection">
+                    ${withPreview.map((db, i) => `<a class="source-chip" href="#preview-${i}">${escapeHtml(db.name)}</a>`).join('')}
+                    <a class="source-chip" href="#more-sources">More sources</a>
+                </nav>
                 ${withPreview.map((db, i) => `
                     <section class="preview-section" id="preview-${i}">
                         <div class="preview-header">
                             <h2>${escapeHtml(db.name)}<span class="preview-count" id="preview-count-${i}"></span></h2>
-                            <a href="${escapeHtml(buildSearchUrl(db, searchTerm))}" target="_blank" rel="noopener">See all<span class="long"> at ${escapeHtml(db.name)}</span> &rarr;</a>
+                            <a class="see-all" href="${escapeHtml(buildSearchUrl(db, searchTerm))}" target="_blank" rel="noopener">See all<span class="long"> at ${escapeHtml(db.name)}</span> &rarr;</a>
                         </div>
-                        <div class="preview-status" id="preview-body-${i}">Loading previews&hellip;</div>
+                        <div class="thumb-row" id="preview-body-${i}" aria-label="Loading previews">
+                            ${skeletonWidths.map(w => `<div class="skeleton" style="width:${w}px"></div>`).join('')}
+                        </div>
                     </section>
                 `).join('')}
-                <div class="more-sources-label">More sources</div>
-                <p class="more-sources-note">These collections don't offer previews. Click to search each one in a new tab.</p>
-                <div class="results-grid">
-                    ${linkOnly.map(db => `
-                        <div class="archive-card" onclick="window.open('${escapeHtml(buildSearchUrl(db, searchTerm))}', '_blank')">
-                            <div class="archive-title">${escapeHtml(db.name)}</div>
-                        </div>
-                    `).join('')}
-                </div>
+                <section class="more-sources" id="more-sources">
+                    <h2 class="more-sources-label">More sources</h2>
+                    <p class="more-sources-note">These collections don't offer previews. Click one to search it in a new tab.</p>
+                    <div class="results-grid">
+                        ${linkOnly.map(db => `
+                            <a class="archive-card" href="${escapeHtml(buildSearchUrl(db, searchTerm))}" target="_blank" rel="noopener">
+                                <span class="archive-title">${escapeHtml(db.name)}</span>
+                                <span class="arrow">&#8599;</span>
+                            </a>
+                        `).join('')}
+                    </div>
+                </section>
             `;
 
             withPreview.forEach((db, i) => {
@@ -660,7 +942,7 @@
                     body.className = 'thumb-row';
                     body.innerHTML = items.map(it => `
                         <a class="thumb" href="${escapeHtml(it.link)}" target="_blank" rel="noopener" title="${escapeHtml(it.title)}">
-                            <img src="${escapeHtml(it.thumb)}" alt="${escapeHtml(it.title)}" loading="lazy">
+                            <img src="${escapeHtml(it.thumb)}" alt="${escapeHtml(it.title)}" loading="lazy" onload="this.classList.add('loaded')" onerror="this.closest('.thumb').remove()">
                             <div class="thumb-caption">${escapeHtml(it.title)}</div>
                         </a>
                     `).join('');
@@ -678,6 +960,53 @@
                 performSearch();
             }
         });
+
+        // Show the little "x" only when there's something to clear
+        document.getElementById('search-input').addEventListener('input', function() {
+            document.getElementById('search-bar').classList.toggle('has-text', this.value.length > 0);
+        });
+
+        // Light / dark switch (remembered between visits)
+        document.getElementById('theme-toggle').addEventListener('click', function() {
+            const dark = document.documentElement.classList.toggle('dark');
+            try { localStorage.setItem('pd-theme', dark ? 'dark' : 'light'); } catch (e) {}
+        });
+
+        // Floating collage of public domain artworks behind the search box (Art Institute of Chicago open API)
+        async function loadCollage() {
+            const collage = document.getElementById('collage');
+            if (!collage) return;
+            const themes = ['bird', 'flower', 'landscape', 'portrait', 'ship', 'city', 'garden', 'horse', 'sea', 'tree', 'moon', 'mountain'];
+            const theme = themes[Math.floor(Math.random() * themes.length)];
+            const mobile = window.innerWidth < 768;
+            // [left %, top %, width px, rotation deg, blur px, opacity]
+            const spots = mobile ? [
+                [12, 9, 90, -6, 0, 0.9], [42, 5, 70, 4, 1.5, 0.6], [72, 10, 96, 5, 0, 0.9], [96, 6, 70, -4, 1.5, 0.6],
+                [8, 93, 84, 5, 0, 0.85], [38, 97, 70, -5, 1.5, 0.6], [66, 92, 92, -3, 0, 0.85], [94, 96, 70, 6, 1.5, 0.6]
+            ] : [
+                [7, 20, 150, -7, 0, 0.95], [20, 7, 110, 4, 2, 0.55], [4, 62, 130, 5, 1, 0.8], [17, 84, 170, -4, 0, 0.95],
+                [27, 38, 100, 6, 3, 0.4], [37, 93, 120, 3, 1.5, 0.7], [62, 95, 130, -5, 1, 0.75], [74, 36, 100, -6, 3, 0.4],
+                [82, 8, 120, -3, 2, 0.55], [94, 24, 150, 6, 0, 0.95], [96, 64, 130, -5, 1, 0.8], [83, 84, 170, 4, 0, 0.95],
+                [50, 4, 90, -2, 3, 0.35], [38, 9, 80, 5, 3.5, 0.3], [63, 8, 84, -4, 3.5, 0.3]
+            ];
+            try {
+                const d = await fetchJson('https://api.artic.edu/api/v1/artworks/search?query[term][is_public_domain]=true&fields=id,title,image_id&limit=40&q=' + encodeURIComponent(theme));
+                const imgs = d.data.filter(a => a.image_id).sort(() => 0.5 - Math.random());
+                spots.slice(0, imgs.length).forEach((s, i) => {
+                    const fig = document.createElement('div');
+                    fig.className = 'collage-item';
+                    fig.style.cssText = `left:${s[0]}%;top:${s[1]}%;--w:${s[2]}px;--r:${s[3]}deg;--b:${s[4]}px;--o:${s[5]};` +
+                        `--d:${14 + (i % 5) * 3}s;--dx:${(i % 2 ? 1 : -1) * (6 + i % 4 * 3)}px;--dy:${(i % 3 - 1) * 10}px;`;
+                    const img = new Image();
+                    img.alt = '';
+                    img.onload = () => fig.classList.add('loaded');
+                    img.src = 'https://www.artic.edu/iiif/2/' + imgs[i].image_id + '/full/200,/0/default.jpg';
+                    fig.appendChild(img);
+                    collage.appendChild(fig);
+                });
+            } catch (e) { /* collage is decoration only */ }
+        }
+        loadCollage();
 
         // Initialize suggestions immediately
         const searchSuggestions = [
@@ -800,6 +1129,7 @@
         // Disclaimer modal functions
         function showDisclaimer() {
             document.getElementById('disclaimerModal').style.display = 'block';
+            document.getElementById('disclaimerModal').scrollTop = 0;
             document.body.style.overflow = 'hidden'; // Prevent background scrolling
         }
 
@@ -816,35 +1146,5 @@
             });
         });
     </script>
-
-    <!-- Disclaimer Link -->
-    <div style="text-align: center; margin-top: 40px; padding: 0 20px;">
-        <a href="#" onclick="showDisclaimer(); return false;" style="color: #2196F3; text-decoration: none; font-size: 0.9rem; font-weight: 500;">Disclaimer & Limitation of Liability</a>
-    </div>
-
-    <!-- Disclaimer Modal -->
-    <div id="disclaimerModal" style="display: none; position: fixed; z-index: 1000; left: 0; top: 0; width: 100%; height: 100%; background-color: rgba(0,0,0,0.5);">
-        <div style="background-color: white; margin: 5% auto; padding: 30px; border-radius: 12px; width: 90%; max-width: 600px; max-height: 80vh; overflow-y: auto; position: relative;">
-            <span onclick="hideDisclaimer()" style="color: #aaa; float: right; font-size: 28px; font-weight: bold; cursor: pointer; position: absolute; right: 20px; top: 15px;">&times;</span>
-            <h3 style="margin: 0 0 20px 0; color: #1a1a1a; font-size: 1.3rem; font-weight: 600;">Disclaimer & Limitation of Liability</h3>
-            <div style="color: #555; font-size: 0.95rem; line-height: 1.6; text-align: left;">
-                <p style="margin: 0 0 16px 0;">
-                    The information and services provided by this website are for informational purposes only. While we strive to provide accurate and up-to-date results, we make no warranties or representations regarding the completeness, accuracy, reliability, or availability of any content or images found through this site.
-                </p>
-                <p style="margin: 0 0 16px 0;">
-                    Users are solely responsible for verifying the license and usage rights of any images before use. We expressly disclaim any and all liability for any loss or damage arising from reliance on information provided by this site or from use of any images found through this service.
-                </p>
-                <p style="margin: 0 0 16px 0;">
-                    By using this website, you agree to assume all risks associated with its use and to hold the site owner harmless from any claims, damages, or other liabilities arising out of your use of this site or any content accessed through it.
-                </p>
-                <p style="margin: 0; font-size: 0.9rem; color: #666; font-style: italic;">
-                    This site is governed by the laws of the United States.
-                </p>
-            </div>
-        </div>
-    </div>
-    <div style="text-align: center; margin-top: 20px; padding: 0 20px; color: #999; font-size: 0.8em; line-height: 1.4;">
-        This site uses privacy-friendly analytics from Plausible. No personal data is collected.
-    </div>
 </body>
 </html>
