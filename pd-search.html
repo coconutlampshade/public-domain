@@ -611,6 +611,7 @@
             justify-content: center;
             padding: 0 5px;
         }
+        .badge[hidden] { display: none; }
         .pill-btn.on .badge { background: var(--bg); color: var(--ink); }
         .filter-anchor { position: relative; }
         .filter-panel {
@@ -618,7 +619,7 @@
             top: calc(100% + 8px);
             left: 0;
             z-index: 40;
-            width: min(440px, calc(100vw - 32px));
+            width: min(490px, calc(100vw - 32px));
             background: var(--surface);
             border: 1px solid var(--line);
             border-radius: 20px;
@@ -1417,6 +1418,7 @@
             const f = state.filters;
             document.getElementById('filter-sources').innerHTML = withPreview.map(db => {
                 const n = state.items.filter(i => i.source === db.name && !i.broken).length;
+                if (!n && state.status[db.name] !== 'loading' && !f.sources.has(db.name)) return ''; // nothing to filter to
                 return `<button class="fchip ${f.sources.has(db.name) ? 'on' : ''}" data-source="${escapeHtml(db.name)}">${escapeHtml(db.name)}<span>${state.status[db.name] === 'loading' ? '…' : n}</span></button>`;
             }).join('');
             document.getElementById('filter-era').innerHTML = [{ id: 'any', label: 'Any' }].concat(ERAS).map(e =>
@@ -1442,6 +1444,11 @@
             document.getElementById('filter-btn').classList.toggle('on', open);
             if (open) renderFilterPanel();
         }
+        // Clicking anywhere outside the filters panel closes it
+        document.addEventListener('mousedown', (e) => {
+            const p = document.getElementById('filter-panel');
+            if (p && !p.hidden && !e.target.closest('.filter-anchor')) toggleFilterPanel(false);
+        });
         document.addEventListener('click', (e) => {
             const chip = e.target.closest('#filter-panel [data-source]');
             const era = e.target.closest('#filter-panel [data-era]');
