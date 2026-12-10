@@ -1423,6 +1423,8 @@ SELECT ?o (SAMPLE(?label) AS ?title) (SAMPLE(?rep) AS ?img) WHERE {
             const lic = licenseOf(item);
             const title = (item.title || 'Untitled').trim();
             const where = item.source + (item.via ? ' (via ' + item.via + ')' : '');
+            const clean = (v) => String(v).trim().replace(/[.,;\s]+$/, '');
+            item = Object.assign({}, item, { artist: item.artist && clean(item.artist), date: item.date && clean(item.date) });
             let html = `<a href="${escapeHtml(item.link)}">${escapeHtml(title)}</a>`;
             let text = `"${title}"`;
             if (item.artist) { html += ` by ${escapeHtml(item.artist)}`; text += ` by ${item.artist}`; }
