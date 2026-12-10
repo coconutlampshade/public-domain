@@ -673,7 +673,8 @@
         }
 
         /* ---------- Mixed masonry grid ---------- */
-        .grid { column-count: 4; column-gap: 18px; }
+        .grid { display: flex; gap: 18px; align-items: flex-start; }
+        .grid-col { flex: 1 1 0; min-width: 0; }
         .grid-skeleton { column-count: 4; column-gap: 18px; }
         .grid-skeleton .skeleton { width: 100%; margin-bottom: 18px; break-inside: avoid; }
         .grid-empty { color: var(--muted); padding: 30px 0; text-align: center; }
@@ -840,7 +841,7 @@
         .detail-tip { font-size: 0.78rem; color: var(--faint); margin-top: 18px; }
 
         @media (max-width: 1100px) {
-            .grid, .grid-skeleton { column-count: 3; }
+            .grid-skeleton { column-count: 3; }
         }
         @media (max-width: 860px) {
             .detail { grid-template-columns: 1fr; padding: 70px 18px 30px; gap: 20px; }
@@ -848,7 +849,8 @@
             .detail-tip { display: none; }
         }
         @media (max-width: 768px) {
-            .grid, .grid-skeleton { column-count: 2; column-gap: 10px; }
+            .grid-skeleton { column-count: 2; column-gap: 10px; }
+            .grid { gap: 10px; }
             .grid-skeleton .skeleton { margin-bottom: 10px; }
             .tile { margin-bottom: 16px; }
             .heart { opacity: 1; transform: none; width: 30px; height: 30px; top: 6px; right: 6px; }
@@ -1526,26 +1528,38 @@ SELECT ?o (SAMPLE(?label) AS ?title) (SAMPLE(?rep) AS ?img) WHERE {
         function renderGrid() {
             const grid = document.getElementById('grid');
             if (!grid) return;
-            const list = state.savedMode ? (state.sort === 'newest' ? newestFirst(saved.map(s => Object.assign(s, { year: yearOf(s.date) }))) : saved) : sortItems(state.items);
-            list.forEach(item => {
+            const list = state.savedMode ? saved : sortItems(state.items);
+            gridOrder = list.map(item => {
                 let t = tileById.get(item.id);
                 if (!t) { t = makeTile(item); tileById.set(item.id, t); }
-                grid.appendChild(t); // re-appending keeps the mixed order as new collections arrive
+                return t;
             });
-            // In saved mode, drop tiles for things that were un-saved
-            if (state.savedMode) [...grid.children].forEach(t => { if (!saved.includes(tileItems.get(t))) t.remove(); });
             applyFilters();
         }
+
+        // Lay tiles out in columns, left to right then down, so the order reads like a book
+        let gridOrder = [];
+        let visibleOrder = [];
+        function columnCount() { const w = window.innerWidth; return w <= 768 ? 2 : w <= 1100 ? 3 : 4; }
+        function layoutColumns() {
+            const grid = document.getElementById('grid');
+            if (!grid) return;
+            const n = columnCount();
+            grid.innerHTML = '';
+            const cols = Array.from({ length: n }, () => { const c = document.createElement('div'); c.className = 'grid-col'; grid.appendChild(c); return c; });
+            visibleOrder.forEach((t, i) => cols[i % n].appendChild(t));
+        }
+        let lastCols = columnCount();
+        window.addEventListener('resize', () => { const n = columnCount(); if (n !== lastCols) { lastCols = n; layoutColumns(); } });
 
         function applyFilters() {
             const grid = document.getElementById('grid');
             if (!grid) return;
-            let shown = 0;
-            grid.querySelectorAll('.tile').forEach(t => {
-                const ok = state.savedMode ? true : passes(tileItems.get(t));
-                t.hidden = !ok;
-                if (ok) shown++;
-            });
+            gridOrder = gridOrder.filter(t => !tileItems.get(t).broken);
+            visibleOrder = gridOrder.filter(t => state.savedMode || passes(tileItems.get(t)));
+            visibleOrder.forEach(t => { t.hidden = false; });
+            const shown = visibleOrder.length;
+            layoutColumns();
             const stillLoading = Object.values(state.status).includes('loading');
             const empty = document.getElementById('grid-empty');
             if (empty) {
@@ -1848,7 +1862,7 @@ SELECT ?o (SAMPLE(?label) AS ?title) (SAMPLE(?rep) AS ?img) WHERE {
             detail.item = item;
             const grid = document.getElementById('grid');
             if (from === 'grid' && grid) {
-                detail.list = [...grid.querySelectorAll('.tile:not([hidden])')].map(t => tileItems.get(t));
+                detail.list = visibleOrder.map(t => tileItems.get(t));
             } else {
                 detail.list = state.items.filter(i => i.source === item.source && !i.broken);
             }
