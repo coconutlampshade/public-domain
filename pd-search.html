@@ -828,6 +828,11 @@
         #detail-save.on { color: #e0465e; }
         #detail-save.on svg { fill: currentColor; }
         .detail-copied { font-size: 0.82rem; color: var(--muted); margin-top: 10px; }
+        .credit-box { border: 1px solid var(--line, rgba(127,127,127,.3)); border-radius: 12px; padding: 12px 14px; margin: 0 0 16px; }
+        .credit-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; font-size: 0.82rem; color: var(--muted); }
+        .credit-text { font-size: 0.88rem; line-height: 1.45; overflow-wrap: anywhere; }
+        .credit-text a { color: inherit; }
+        .pill-btn.small { padding: 5px 12px; font-size: 0.8rem; }
         .detail-nav {
             position: fixed;
             top: 20px; right: 24px;
@@ -924,8 +929,15 @@
             <div class="detail-date" id="detail-date"></div>
             <dl class="detail-facts">
                 <dt>Collection</dt><dd id="detail-source"></dd>
-                <dt>License</dt><dd>Listed as public domain or free to use. Check the source page to be sure.</dd>
+                <dt>License</dt><dd id="detail-license"></dd>
             </dl>
+            <div class="credit-box">
+                <div class="credit-head">
+                    <span>Credit the creator</span>
+                    <button class="pill-btn small" id="credit-copy" onclick="copyCredit()">Copy credit</button>
+                </div>
+                <div class="credit-text" id="credit-text"></div>
+            </div>
             <div class="detail-actions">
                 <a class="pill-btn primary" id="detail-link" target="_blank" rel="noopener">View at source &#8599;</a>
                 <button class="pill-btn" id="detail-save" onclick="toggleSaved(detail.item)">
@@ -937,6 +949,7 @@
                 <button class="pill-btn" id="detail-more" data-more=""><span>More by</span></button>
             </div>
             <div class="detail-copied" id="detail-copied" hidden>Link copied.</div>
+            <div class="detail-tip">Paste the credit under the picture. It keeps its links in WordPress, Google Docs and most email.</div>
             <div class="detail-tip">Use the &larr; &rarr; keys to flip through, Esc to close.</div>
         </div>
     </div>
@@ -1164,7 +1177,8 @@
                         title: w.title,
                         artist: w.contributors && w.contributors[0] && w.contributors[0].agent && w.contributors[0].agent.label,
                         date: prod && prod.dates && prod.dates[0] && prod.dates[0].label,
-                        link: 'https://wellcomecollection.org/works/' + w.id };
+                        link: 'https://wellcomecollection.org/works/' + w.id,
+                        lic: licenseFromCode(w.thumbnail.license && w.thumbnail.license.id) };
                 })
             };
         }
@@ -1175,7 +1189,8 @@
                 total: d.result_count,
                 items: (d.results || []).filter(r => r.thumbnail).map(r => ({
                     thumb: r.thumbnail, full: r.url || r.thumbnail, title: r.title, artist: r.creator,
-                    via: r.source, link: r.foreign_landing_url }))
+                    via: r.source, link: r.foreign_landing_url,
+                    lic: r.license === 'cc0' ? LICENSES.cc0 : r.license === 'pdm' ? LICENSES.pdm : null }))
             };
         }
 
@@ -1371,6 +1386,58 @@ SELECT ?o (SAMPLE(?label) AS ?title) (SAMPLE(?rep) AS ?img) WHERE {
             return { total: null, items: items.filter(Boolean).slice(0, PREVIEW_LIMIT) };
         }
 
+        // ---------- Licenses, for the "Copy credit" button ----------
+        const LICENSES = {
+            cc0: { name: 'CC0 1.0', url: 'https://creativecommons.org/publicdomain/zero/1.0/' },
+            pdm: { name: 'Public Domain Mark 1.0', url: 'https://creativecommons.org/publicdomain/mark/1.0/' },
+            by: { name: 'CC BY 4.0', url: 'https://creativecommons.org/licenses/by/4.0/' },
+            byNcSa3: { name: 'CC BY-NC-SA 3.0', url: 'https://creativecommons.org/licenses/by-nc-sa/3.0/' },
+            usGov: { name: 'Public domain (U.S. government work)', url: '' }
+        };
+        function licenseFromCode(code) {
+            if (code === 'cc0') return LICENSES.cc0;
+            if (code === 'pdm') return LICENSES.pdm;
+            if (code === 'cc-by') return LICENSES.by;
+            if (code && code.startsWith('cc-')) return { name: code.toUpperCase().replace('CC-', 'CC '), url: 'https://creativecommons.org/licenses/' + code.slice(3) + '/4.0/' };
+            return null;
+        }
+        // What each collection says about the pictures we show from it
+        const SOURCE_LICENSE = {
+            'Smithsonian Open Access': LICENSES.cc0,
+            'Getty Museum Collection': LICENSES.pdm,
+            'Metropolitan Museum of Art': LICENSES.cc0,
+            'Rijksmuseum': LICENSES.pdm,
+            'Cleveland Museum of Art': LICENSES.cc0,
+            'Art Institute Chicago': LICENSES.cc0,
+            'Internet Archive Images': LICENSES.pdm,
+            'Wikimedia Commons': LICENSES.pdm,
+            'SMK (National Gallery of Denmark)': LICENSES.pdm,
+            'Minneapolis Institute of Art': LICENSES.pdm,
+            'NASA Image Library': LICENSES.usGov,
+            'David Rumsey Map Collection': LICENSES.byNcSa3
+        };
+        const licenseOf = (item) => item.lic || SOURCE_LICENSE[item.source] || null;
+
+        // Build a credit line: Title, Author, Source, License (Creative Commons' "TASL")
+        function buildCredit(item) {
+            const lic = licenseOf(item);
+            const title = (item.title || 'Untitled').trim();
+            const where = item.source + (item.via ? ' (via ' + item.via + ')' : '');
+            const clean = (v) => String(v).trim().replace(/[.,;\s]+$/, '');
+            item = Object.assign({}, item, { artist: item.artist && clean(item.artist), date: item.date && clean(item.date) });
+            let html = `<a href="${escapeHtml(item.link)}">${escapeHtml(title)}</a>`;
+            let text = `"${title}"`;
+            if (item.artist) { html += ` by ${escapeHtml(item.artist)}`; text += ` by ${item.artist}`; }
+            if (item.date) { html += `, ${escapeHtml(item.date)}`; text += `, ${item.date}`; }
+            html += `. ${escapeHtml(where)}.`;
+            text += `. ${where}.`;
+            if (lic && lic.url) { html += ` <a href="${lic.url}">${escapeHtml(lic.name)}</a>.`; text += ` ${lic.name} (${lic.url}).`; }
+            else if (lic) { html += ` ${escapeHtml(lic.name)}.`; text += ` ${lic.name}.`; }
+            else { html += ' License: see source.'; text += ' License: see source.'; }
+            text += ` Source: ${item.link}`;
+            return { html, text };
+        }
+
         const escapeHtml = (str) => String(str == null ? '' : str)
             .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
@@ -1422,7 +1489,7 @@ SELECT ?o (SAMPLE(?label) AS ?title) (SAMPLE(?rep) AS ?img) WHERE {
         function toggleSaved(item) {
             if (isSaved(item)) saved = saved.filter(s => s.id !== item.id);
             else saved.unshift({ id: item.id, thumb: item.thumb, full: item.full, title: item.title, artist: item.artist,
-                date: item.date, link: item.link, source: item.source, via: item.via, shape: item.shape });
+                date: item.date, link: item.link, source: item.source, via: item.via, shape: item.shape, lic: item.lic });
             try { localStorage.setItem(SAVED_KEY, JSON.stringify(saved)); } catch (e) {}
             updateSavedUi();
             if (state.savedMode) {
@@ -1892,6 +1959,12 @@ SELECT ?o (SAMPLE(?label) AS ?title) (SAMPLE(?rep) AS ?img) WHERE {
             document.getElementById('detail-next').disabled = idx < 0 || idx >= detail.list.length - 1;
             document.getElementById('detail-pos').textContent = idx >= 0 ? `${idx + 1} of ${detail.list.length}` : '';
             document.getElementById('detail-copied').hidden = true;
+            const lic = licenseOf(item);
+            document.getElementById('detail-license').innerHTML = lic
+                ? (lic.url ? `<a href="${lic.url}" target="_blank" rel="noopener">${escapeHtml(lic.name)}</a>` : escapeHtml(lic.name)) + '. Check the source page to be sure.'
+                : 'Not stated here. Check the source page before you use it.';
+            document.getElementById('credit-text').innerHTML = buildCredit(item).html;
+            document.getElementById('credit-copy').textContent = 'Copy credit';
             updateSavedUi();
             if (d.hidden) {
                 d.hidden = false;
@@ -1910,6 +1983,30 @@ SELECT ?o (SAMPLE(?label) AS ?title) (SAMPLE(?rep) AS ?img) WHERE {
             const idx = detail.list.indexOf(detail.item);
             const next = detail.list[idx + dir];
             if (next) openDetail(next, document.getElementById('grid') && state.view === 'grid' ? 'grid' : null);
+        }
+        async function copyCredit() {
+            const item = detail.item;
+            if (!item) return;
+            const { html, text } = buildCredit(item);
+            const btn = document.getElementById('credit-copy');
+            try {
+                if (window.ClipboardItem) {
+                    await navigator.clipboard.write([new ClipboardItem({
+                        'text/html': new Blob([html], { type: 'text/html' }),
+                        'text/plain': new Blob([text], { type: 'text/plain' }) })]);
+                } else {
+                    await navigator.clipboard.writeText(text);
+                }
+            } catch (e) {
+                // Older browsers: select the credit box and copy it
+                const range = document.createRange();
+                range.selectNodeContents(document.getElementById('credit-text'));
+                const sel = getSelection(); sel.removeAllRanges(); sel.addRange(range);
+                try { document.execCommand('copy'); } catch (e2) {}
+                sel.removeAllRanges();
+            }
+            btn.textContent = 'Copied ✓';
+            setTimeout(() => { if (btn.textContent === 'Copied ✓') btn.textContent = 'Copy credit'; }, 2000);
         }
         async function copyDetailLink() {
             try {
