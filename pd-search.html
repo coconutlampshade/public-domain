@@ -1403,6 +1403,7 @@ SELECT ?o (SAMPLE(?label) AS ?title) (SAMPLE(?rep) AS ?img) WHERE {
         const state = {
             term: '',
             view: 'grid',           // 'grid' = everything mixed together, 'sources' = one row per collection
+            sort: 'mixed',          // 'mixed' = take turns between collections, 'newest' = newest date first
             items: [],              // every preview image from every collection
             status: {},             // source name -> 'loading' | 'done' | 'error'
             totals: {},
@@ -1497,6 +1498,27 @@ SELECT ?o (SAMPLE(?label) AS ?title) (SAMPLE(?rep) AS ?img) WHERE {
         }
 
         // Mix collections together: first picture from each, then the second from each, and so on
+        // Newest date first; pictures with no known date go to the end (in their mixed order)
+        function newestFirst(items) {
+            return mixedOrder(items).sort((a, b) => {
+                const ya = a.year == null ? -Infinity : a.year, yb = b.year == null ? -Infinity : b.year;
+                return yb - ya;
+            });
+        }
+        const sortItems = (items) => state.sort === 'newest' ? newestFirst(items) : mixedOrder(items);
+
+        function setSort(mode) {
+            state.sort = mode === 'newest' ? 'newest' : 'mixed';
+            const b = document.getElementById('sort-btn');
+            if (b) {
+                b.classList.toggle('on', state.sort === 'newest');
+                b.setAttribute('aria-pressed', state.sort === 'newest');
+            }
+            renderGrid();
+            if (state.view === 'sources') withPreview.forEach((db, i) => renderSourceRow(db, i));
+            updateUrl(true);
+        }
+
         function mixedOrder(items) {
             return items.slice().sort((a, b) => a.rank - b.rank || a.order - b.order);
         }
@@ -1504,7 +1526,7 @@ SELECT ?o (SAMPLE(?label) AS ?title) (SAMPLE(?rep) AS ?img) WHERE {
         function renderGrid() {
             const grid = document.getElementById('grid');
             if (!grid) return;
-            const list = state.savedMode ? saved : mixedOrder(state.items);
+            const list = state.savedMode ? (state.sort === 'newest' ? newestFirst(saved.map(s => Object.assign(s, { year: yearOf(s.date) }))) : saved) : sortItems(state.items);
             list.forEach(item => {
                 let t = tileById.get(item.id);
                 if (!t) { t = makeTile(item); tileById.set(item.id, t); }
@@ -1616,7 +1638,8 @@ SELECT ?o (SAMPLE(?label) AS ?title) (SAMPLE(?rep) AS ?img) WHERE {
                 body.innerHTML = `Couldn't load previews. <a href="${escapeHtml(buildSearchUrl(db, state.term))}" target="_blank" rel="noopener">Search there directly</a>.`;
                 return;
             }
-            const items = state.items.filter(it => it.source === db.name && !it.broken);
+            let items = state.items.filter(it => it.source === db.name && !it.broken);
+            if (state.sort === 'newest') items = newestFirst(items);
             if (!items.length) {
                 body.className = 'preview-status';
                 body.textContent = total > 0 ? 'Matches found, but none with a preview image.' : 'No matches here.';
@@ -1659,6 +1682,11 @@ SELECT ?o (SAMPLE(?label) AS ?title) (SAMPLE(?rep) AS ?img) WHERE {
                         <button class="seg ${state.view === 'grid' ? 'on' : ''}" data-view="grid" onclick="setView('grid')">All together</button>
                         <button class="seg ${state.view === 'sources' ? 'on' : ''}" data-view="sources" onclick="setView('sources')">By collection</button>
                     </div>
+                    <button class="pill-btn ${state.sort === 'newest' ? 'on' : ''}" id="sort-btn" aria-pressed="${state.sort === 'newest'}"
+                        onclick="setSort(state.sort === 'newest' ? 'mixed' : 'newest')" title="Sort by date, newest first. Pictures without a date go at the end.">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v16M3 16l4 4 4-4M14 6h7M14 11h5M14 16h3"/></svg>
+                        Newest first
+                    </button>
                     <div class="filter-anchor">
                         <button class="pill-btn" id="filter-btn" onclick="toggleFilterPanel()">
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>
@@ -1787,6 +1815,7 @@ SELECT ?o (SAMPLE(?label) AS ?title) (SAMPLE(?rep) AS ?img) WHERE {
             else if (state.term) {
                 p.set('q', state.term);
                 if (state.view !== 'grid') p.set('view', state.view);
+                if (state.sort === 'newest') p.set('sort', 'newest');
             }
             const qs = p.toString().replace('saved=', 'saved');
             const url = location.pathname + (qs ? '?' + qs : '');
@@ -1799,6 +1828,7 @@ SELECT ?o (SAMPLE(?label) AS ?title) (SAMPLE(?rep) AS ?img) WHERE {
             const q = p.get('q');
             if (q) {
                 state.view = p.get('view') === 'sources' ? 'sources' : 'grid';
+                state.sort = p.get('sort') === 'newest' ? 'newest' : 'mixed';
                 document.getElementById('search-input').value = q;
                 performSearch(true);
             } else if (document.body.classList.contains('has-results')) {
