@@ -945,6 +945,7 @@
                     <span>Save</span>
                 </button>
                 <button class="pill-btn" onclick="copyDetailLink()">Copy link</button>
+                <button class="pill-btn" id="detail-copy-img" onclick="copyImageUrl()">Copy image URL</button>
                 <a class="pill-btn" id="detail-open" target="_blank" rel="noopener">Open larger image</a>
                 <button class="pill-btn" id="detail-more" data-more=""><span>More by</span></button>
             </div>
@@ -2008,11 +2009,34 @@ SELECT ?o (SAMPLE(?label) AS ?title) (SAMPLE(?rep) AS ?img) WHERE {
             btn.textContent = 'Copied ✓';
             setTimeout(() => { if (btn.textContent === 'Copied ✓') btn.textContent = 'Copy credit'; }, 2000);
         }
+        async function copyText(text) {
+            try { await navigator.clipboard.writeText(text); return true; }
+            catch (e) {
+                // Older browsers: copy from a hidden text box
+                const ta = document.createElement('textarea');
+                ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+                document.body.appendChild(ta); ta.select();
+                let ok = false;
+                try { ok = document.execCommand('copy'); } catch (e2) {}
+                ta.remove();
+                return ok;
+            }
+        }
+        function showCopied(msg) {
+            const el = document.getElementById('detail-copied');
+            el.textContent = msg;
+            el.hidden = false;
+        }
         async function copyDetailLink() {
-            try {
-                await navigator.clipboard.writeText(detail.item.link);
-                document.getElementById('detail-copied').hidden = false;
-            } catch (e) { window.open(detail.item.link, '_blank'); }
+            if (await copyText(detail.item.link)) showCopied('Link copied.');
+            else window.open(detail.item.link, '_blank');
+        }
+        async function copyImageUrl() {
+            const item = detail.item;
+            if (!item) return;
+            const url = new URL(item.full || item.thumb, location.href).href;
+            if (await copyText(url)) showCopied('Image URL copied.');
+            else window.open(url, '_blank');
         }
         document.addEventListener('click', (e) => {
             const m = e.target.closest('[data-more]');
