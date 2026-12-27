@@ -994,6 +994,7 @@
         }, {
             name: 'Getty Museum Collection',
             preview: previewGetty,
+            slowMs: 25000, // often takes 15 to 20 seconds
             url: 'https://www.getty.edu/art/collection/search?q=',
             params: '&open_content=true',
             categories: ['art', 'history']
@@ -1107,6 +1108,7 @@
         }, {
             name: 'David Rumsey Map Collection',
             preview: previewRumsey,
+            slowMs: 25000, // can take close to 20 seconds
             url: 'https://www.davidrumsey.com/luna/servlet/view/search?q=',
             categories: ['history']
         }, {
@@ -1712,7 +1714,7 @@ SELECT ?o (SAMPLE(?label) AS ?title) (SAMPLE(?rep) AS ?img) WHERE {
         function resetFilters() {
             state.filters = { sources: new Set(), era: 'any', shape: 'any' };
             renderFilterPanel();
-            applyFilters();
+            renderGrid(); // back to the full mix, not the order pinned while filtering
         }
         function toggleFilterPanel(force) {
             const p = document.getElementById('filter-panel');
@@ -1737,7 +1739,7 @@ SELECT ?o (SAMPLE(?label) AS ?title) (SAMPLE(?rep) AS ?img) WHERE {
             if (shape) f.shape = shape.dataset.shape;
             if (state.view !== 'grid') setView('grid');
             renderFilterPanel();
-            applyFilters();
+            renderGrid(); // re-mix, so turning a filter off doesn't leave its pictures bunched at the top
         });
 
         // ---------- Views ----------
@@ -1860,7 +1862,7 @@ SELECT ?o (SAMPLE(?label) AS ?title) (SAMPLE(?rep) AS ?img) WHERE {
                 </section>`}`;
         }
 
-        const SLOW_MS = 12000;
+        const SLOW_MS = 12000; // collections that are normally slower set their own slowMs
         function performSearch(fromHistory) {
             const searchInput = document.getElementById('search-input');
             const searchTerm = searchInput.value.trim();
@@ -1910,7 +1912,7 @@ SELECT ?o (SAMPLE(?label) AS ?title) (SAMPLE(?rep) AS ?img) WHERE {
                     if (seq !== searchSeq) return;
                     state.status[db.name] = 'error';
                     refresh();
-                }, SLOW_MS);
+                }, db.slowMs || SLOW_MS);
                 db.preview(searchTerm).then(({ total, items }) => {
                     if (seq !== searchSeq) return; // a newer search has started
                     state.totals[db.name] = total;
