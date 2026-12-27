@@ -37,6 +37,15 @@ async function fetchJson(url, init = {}) {
 const stripTags = (s) => String(s || '').replace(/<[^>]*>/g, '').trim();
 const first = (v) => (Array.isArray(v) ? v[0] : v);
 
+// NASA lists each picture in several sizes, in no fixed order. Take the first size we want that it has.
+function nasaSize(links, sizes) {
+    for (const size of sizes) {
+        const l = links.find(l => l.href.includes('~' + size + '.'));
+        if (l) return l.href;
+    }
+    return links[0].href;
+}
+
 // ---------- collections ----------
 // Each preview(term, opts) returns { total, items: [{thumb, full, title, artist, date, link, via}] }.
 // opts.limit = how many pictures to return. opts.budget = 'full' when this collection runs on its
@@ -363,7 +372,7 @@ SELECT ?o (SAMPLE(?label) AS ?title) (SAMPLE(?rep) AS ?img) WHERE {
             return {
                 total: c.metadata && c.metadata.total_hits,
                 items: (c.items || []).filter(it => it.links && it.links[0] && it.data && it.data[0]).map(it => ({
-                    thumb: it.links[0].href, full: it.links[0].href.replace(/~thumb\.jpg$/, '~medium.jpg'),
+                    thumb: nasaSize(it.links, ['small', 'thumb', 'medium']), full: nasaSize(it.links, ['large', 'medium']).replace(/~thumb\.jpg$/, '~medium.jpg'),
                     title: it.data[0].title,
                     artist: (it.data[0].photographer || it.data[0].center || '').trim(),
                     date: it.data[0].date_created && it.data[0].date_created.slice(0, 4),

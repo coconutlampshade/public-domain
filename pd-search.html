@@ -1241,13 +1241,21 @@
             };
         }
 
+        // NASA lists each picture in several sizes, in no fixed order. Take the first size we want that it has.
+        function nasaSize(links, sizes) {
+            for (const size of sizes) {
+                const l = links.find(l => l.href.includes('~' + size + '.'));
+                if (l) return l.href;
+            }
+            return links[0].href;
+        }
         async function previewNasa(term) {
             const d = await fetchJson('https://images-api.nasa.gov/search?media_type=image&page_size=' + PREVIEW_LIMIT + '&q=' + encodeURIComponent(term));
             const c = d.collection || {};
             return {
                 total: c.metadata && c.metadata.total_hits,
                 items: (c.items || []).filter(it => it.links && it.links[0] && it.data && it.data[0]).map(it => ({
-                    thumb: it.links[0].href, full: it.links[0].href.replace(/~thumb\.jpg$/, '~medium.jpg'),
+                    thumb: nasaSize(it.links, ['small', 'thumb', 'medium']), full: nasaSize(it.links, ['large', 'medium']).replace(/~thumb\.jpg$/, '~medium.jpg'),
                     title: it.data[0].title,
                     artist: (it.data[0].photographer || it.data[0].center || '').trim(),
                     date: it.data[0].date_created && it.data[0].date_created.slice(0, 4),
@@ -1593,10 +1601,37 @@ SELECT ?o (SAMPLE(?label) AS ?title) (SAMPLE(?rep) AS ?img) WHERE {
             return items.slice().sort((a, b) => a.rank - b.rank || a.order - b.order);
         }
 
-        function renderGrid() {
+        // Slow collections keep arriving after people start looking. Once the page has settled, leave every picture
+        // that is on screen (or above it) where it is, and mix late arrivals in further down.
+        const SETTLE_MS = 1500;
+        let searchStarted = 0;
+        function keepOnScreen(list) {
+            const grid = document.getElementById('grid');
+            if (state.savedMode || state.sort === 'newest' || !grid.offsetParent) return list;
+            if (performance.now() - searchStarted < SETTLE_MS && window.scrollY < 50) return list;
+            let last = -1;
+            visibleOrder.forEach((t, i) => { if (t.isConnected && t.getBoundingClientRect().top < window.innerHeight + 200) last = i; });
+            const kept = visibleOrder.slice(0, last + 1).map(t => tileItems.get(t));
+            const keptSet = new Set(kept);
+            return kept.concat(list.filter(it => !keptSet.has(it)));
+        }
+
+        // Several collections often answer at almost the same moment: draw them together instead of one by one
+        let gridTimer = 0;
+        function renderArrivals(seq) {
+            if (!visibleOrder.length) return renderGrid(true);
+            if (gridTimer) return;
+            gridTimer = setTimeout(() => {
+                gridTimer = 0;
+                if (seq === searchSeq) renderGrid(true);
+            }, 150);
+        }
+
+        function renderGrid(arriving) {
             const grid = document.getElementById('grid');
             if (!grid) return;
-            const list = state.savedMode ? saved : sortItems(state.items);
+            let list = state.savedMode ? saved : sortItems(state.items);
+            if (arriving) list = keepOnScreen(list);
             gridOrder = list.map(item => {
                 let t = tileById.get(item.id);
                 if (!t) { t = makeTile(item); tileById.set(item.id, t); }
@@ -1613,9 +1648,17 @@ SELECT ?o (SAMPLE(?label) AS ?title) (SAMPLE(?rep) AS ?img) WHERE {
             const grid = document.getElementById('grid');
             if (!grid) return;
             const n = columnCount();
-            grid.innerHTML = '';
-            const cols = Array.from({ length: n }, () => { const c = document.createElement('div'); c.className = 'grid-col'; grid.appendChild(c); return c; });
-            visibleOrder.forEach((t, i) => cols[i % n].appendChild(t));
+            while (grid.children.length > n) grid.lastChild.remove();
+            while (grid.children.length < n) { const c = document.createElement('div'); c.className = 'grid-col'; grid.appendChild(c); }
+            // Only touch tiles that are new or have moved
+            [...grid.children].forEach((col, c) => {
+                let at = col.firstChild;
+                for (let i = c; i < visibleOrder.length; i += n) {
+                    if (visibleOrder[i] === at) at = at.nextSibling;
+                    else col.insertBefore(visibleOrder[i], at);
+                }
+                while (at) { const next = at.nextSibling; at.remove(); at = next; }
+            });
         }
         let lastCols = columnCount();
         window.addEventListener('resize', () => { const n = columnCount(); if (n !== lastCols) { lastCols = n; layoutColumns(); } });
@@ -1817,6 +1860,7 @@ SELECT ?o (SAMPLE(?label) AS ?title) (SAMPLE(?rep) AS ?img) WHERE {
                 </section>`}`;
         }
 
+        const SLOW_MS = 12000;
         function performSearch(fromHistory) {
             const searchInput = document.getElementById('search-input');
             const searchTerm = searchInput.value.trim();
@@ -1844,6 +1888,11 @@ SELECT ?o (SAMPLE(?label) AS ?title) (SAMPLE(?rep) AS ?img) WHERE {
             state.totals = {};
             state.filters = { sources: new Set(), era: 'any', shape: 'any' };
             tileById.clear();
+            gridOrder = [];
+            visibleOrder = [];
+            clearTimeout(gridTimer);
+            gridTimer = 0;
+            searchStarted = performance.now();
             withPreview.forEach(db => { state.status[db.name] = 'loading'; });
             if (fromHistory !== true) updateUrl();
 
@@ -1851,6 +1900,17 @@ SELECT ?o (SAMPLE(?label) AS ?title) (SAMPLE(?rep) AS ?img) WHERE {
             applyFilters();
 
             withPreview.forEach((db, i) => {
+                const refresh = () => {
+                    renderArrivals(seq);
+                    if (state.view === 'sources') renderSourceRow(db, i);
+                    if (!document.getElementById('filter-panel').hidden) renderFilterPanel();
+                };
+                // Stop waiting for a collection that isn't answering. If it does answer later, its pictures still get added.
+                const slow = setTimeout(() => {
+                    if (seq !== searchSeq) return;
+                    state.status[db.name] = 'error';
+                    refresh();
+                }, SLOW_MS);
                 db.preview(searchTerm).then(({ total, items }) => {
                     if (seq !== searchSeq) return; // a newer search has started
                     state.totals[db.name] = total;
@@ -1867,10 +1927,8 @@ SELECT ?o (SAMPLE(?label) AS ?title) (SAMPLE(?rep) AS ?img) WHERE {
                     if (seq !== searchSeq) return;
                     state.status[db.name] = 'error';
                 }).finally(() => {
-                    if (seq !== searchSeq) return;
-                    renderGrid();
-                    if (state.view === 'sources') renderSourceRow(db, i);
-                    if (!document.getElementById('filter-panel').hidden) renderFilterPanel();
+                    clearTimeout(slow);
+                    if (seq === searchSeq) refresh();
                 });
             });
         }
